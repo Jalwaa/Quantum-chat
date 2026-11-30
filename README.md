@@ -47,15 +47,12 @@ QuantumChat is a working chat system that can run its handshake with **ML-KEM, R
 
 ## Team
 
-| Name | GitHub | Responsibilities |
-|------|--------|------------------|
-| Jalwa | [@Jalwaa](https://github.com/Jalwaa) | *TBD* |
-| *Member 2* | *@username* | *TBD* |
-| *Member 3* | *@username* | *TBD* |
-| *Member 4* | *@username* | *TBD* |
-
-**Guide / Supervisor:** *TBD*
-**Institution / Department:** *TBD*
+| Name | GitHub |
+|------|--------|
+| Jalwa | [@Jalwaa](https://github.com/Jalwaa) |
+| Alka Roy | [@Alkkaa21](https://github.com/Alkkaa21) |
+| Deva Krishna R | [@devakrishnar](https://github.com/devakrishnar) |
+| Fathima A | [@Fathima-Ansal](https://github.com/Fathima-Ansal) |
 
 ## Architecture
 
