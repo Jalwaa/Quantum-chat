@@ -1,0 +1,26 @@
+{
+  "timestamp_utc": "2026-12-15T17:20:49.976106+00:00",
+  "benchmark_script_version": "1.0.0",
+  "cli_args": {
+    "iterations": 1000,
+    "warmup": 100,
+    "rsa_keygen_iterations": 50
+  },
+  "hardware": {
+    "cpu_model": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "physical_cores": 10,
+    "logical_processors": 16,
+    "cpu_freq_mhz": 2400.0,
+    "total_ram_bytes": 16849256448,
+    "total_ram_gb": 15.69,
+    "architecture": "AMD64"
+  },
+  "software": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.12.10",
+    "liboqs_version": "0.17.0",
+    "liboqs_python_version": "0.17.0",
+    "cryptography_version": "51.0.1",
+    "openssl_version": "OpenSSL 3.0.16 11 Feb 2025"
+  }
+}
