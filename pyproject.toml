@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantumchat"
+version = "0.1.0"
+description = "QuantumChat: A Post-Quantum Secure Messaging System using ML-KEM and ML-DSA"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "liboqs-python",
+    "cryptography",
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy",
+    "cbor2",
+    "websockets",
+    "prompt_toolkit",
+    "psutil",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]

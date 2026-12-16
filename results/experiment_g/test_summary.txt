@@ -1,0 +1,23 @@
+﻿=== Experiment G: liboqs C Conformance & KAT Test Summary ===
+Date (UTC): 2026-12-15T17:26:05.1339989Z
+liboqs version: 0.17.0
+
+1. CTest Invocation:
+   Command: ctest --test-dir C:\Users\Fathima\_oqs_src\build --output-on-failure
+   Result : 'No tests were found!!!' (liboqs CMake does not register add_test() targets by default without constant-time test mode)
+
+2. liboqs C Test Executables Executed:
+   - test_kem.exe ML-KEM-512   : PASS (FIPS203, shared secrets equal)
+   - test_kem.exe ML-KEM-768   : PASS (FIPS203, shared secrets equal)
+   - test_kem.exe ML-KEM-1024  : PASS (FIPS203, shared secrets equal)
+   - test_sig.exe ML-DSA-65    : PASS (FIPS204, EUF-CMA + SUF-CMA 50-bit flip tests passed)
+
+3. liboqs Known Answer Test (KAT) Executables Executed:
+   - kat_kem.exe ML-KEM-512    : PASS (KAT vector count=0 generated & verified, exit 0)
+   - kat_kem.exe ML-KEM-768    : PASS (KAT vector count=0 generated & verified, exit 0)
+   - kat_kem.exe ML-KEM-1024   : PASS (KAT vector count=0 generated & verified, exit 0)
+   - kat_sig.exe ML-DSA-65     : PASS (KAT vector count=0 generated & verified, exit 0)
+
+Totals (C test & KAT runs for QuantumChat algorithms):
+   Executed: 8 | Passed: 8 | Failed: 0 | Skipped: 0
+   (Note: Non-QuantumChat experimental algorithms were excluded via OQS_MINIMAL_BUILD due to disk space constraints.)

@@ -1,0 +1,97 @@
+﻿=== CTest Check ===
+Test project C:/Users/Fathima/_oqs_src/build
+ctest : No tests were found!!!
+At line:5 char:10
++ $out += (ctest --test-dir C:\Users\Fathima\_oqs_src\build --output-on ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (No tests were found!!!:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+=== liboqs C Test Suite (test_kem / test_sig) ===
+--- test_kem.exe ML-KEM-512 ---
+Testing KEM algorithms using liboqs version 0.17.0
+Configuration info
+==================
+Target platform:  AMD64-Windows-10.0.26300
+Compiler:         gcc (16.1.0)
+Compile options:  [-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wno-maybe-uninitialized;-Wbad-function-cast;-Wno-unknown-pragmas;-Wno-unused-parameter]
+OQS version:      0.17.0 (major: 0, minor: 17, patch: 0)
+OpenSSL enabled:  No
+AES:              NI
+SHA-2:            C
+SHA-3:            C
+OQS build flags:  OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release 
+CPU exts active:  ADX AES AVX AVX2 BMI1 BMI2 PCLMULQDQ POPCNT SSE SSE2 SSE3
+================================================================================
+sample computation for KEM ML-KEM-512
+Version source: FIPS203
+================================================================================
+shared secrets are equal
+shared secrets are equal
+
+--- test_kem.exe ML-KEM-768 ---
+Testing KEM algorithms using liboqs version 0.17.0
+Configuration info
+==================
+Target platform:  AMD64-Windows-10.0.26300
+Compiler:         gcc (16.1.0)
+Compile options:  [-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wno-maybe-uninitialized;-Wbad-function-cast;-Wno-unknown-pragmas;-Wno-unused-parameter]
+OQS version:      0.17.0 (major: 0, minor: 17, patch: 0)
+OpenSSL enabled:  No
+AES:              NI
+SHA-2:            C
+SHA-3:            C
+OQS build flags:  OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release 
+CPU exts active:  ADX AES AVX AVX2 BMI1 BMI2 PCLMULQDQ POPCNT SSE SSE2 SSE3
+================================================================================
+sample computation for KEM ML-KEM-768
+Version source: FIPS203
+================================================================================
+shared secrets are equal
+shared secrets are equal
+
+--- test_kem.exe ML-KEM-1024 ---
+Testing KEM algorithms using liboqs version 0.17.0
+Configuration info
+==================
+Target platform:  AMD64-Windows-10.0.26300
+Compiler:         gcc (16.1.0)
+Compile options:  [-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wno-maybe-uninitialized;-Wbad-function-cast;-Wno-unknown-pragmas;-Wno-unused-parameter]
+OQS version:      0.17.0 (major: 0, minor: 17, patch: 0)
+OpenSSL enabled:  No
+AES:              NI
+SHA-2:            C
+SHA-3:            C
+OQS build flags:  OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release 
+CPU exts active:  ADX AES AVX AVX2 BMI1 BMI2 PCLMULQDQ POPCNT SSE SSE2 SSE3
+================================================================================
+sample computation for KEM ML-KEM-1024
+Version source: FIPS203
+================================================================================
+shared secrets are equal
+shared secrets are equal
+
+--- test_sig.exe ML-DSA-65 ---
+Testing signature algorithms using liboqs version 0.17.0
+Configuration info
+==================
+Target platform:  AMD64-Windows-10.0.26300
+Compiler:         gcc (16.1.0)
+Compile options:  [-fomit-frame-pointer;-fdata-sections;-ffunction-sections;-Wl,--gc-sections;-Wno-maybe-uninitialized;-Wbad-function-cast;-Wno-unknown-pragmas;-Wno-unused-parameter]
+OQS version:      0.17.0 (major: 0, minor: 17, patch: 0)
+OpenSSL enabled:  No
+AES:              NI
+SHA-2:            C
+SHA-3:            C
+OQS build flags:  OQS_DIST_BUILD OQS_OPT_TARGET=generic CMAKE_BUILD_TYPE=Release 
+CPU exts active:  ADX AES AVX AVX2 BMI1 BMI2 PCLMULQDQ POPCNT SSE SSE2 SSE3
+Extended tests enabled
+================================================================================
+Sample computation for signature ML-DSA-65
+Testing EUF-CMA by flipping 50 random bits of the message
+Testing SUF-CMA by flipping 50 random bits of the signature
+Version source: FIPS204
+================================================================================
+verification passes as expected
+
