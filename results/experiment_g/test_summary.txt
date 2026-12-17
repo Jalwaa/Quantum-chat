@@ -1,23 +1,28 @@
-﻿=== Experiment G: liboqs C Conformance & KAT Test Summary ===
-Date (UTC): 2026-12-15T17:26:05.1339989Z
-liboqs version: 0.17.0
+﻿=== Experiment G: liboqs C Conformance & KAT Test Summary (Full Build) ===
+Date (UTC): 2026-12-16T07:57:06.1650050Z
+liboqs version: 0.17.0 (Full C build: 2144/2144 targets)
 
 1. CTest Invocation:
    Command: ctest --test-dir C:\Users\Fathima\_oqs_src\build --output-on-failure
-   Result : 'No tests were found!!!' (liboqs CMake does not register add_test() targets by default without constant-time test mode)
+   Result : 'No tests were found!!!' (liboqs 0.17.0 uses standalone C test binaries & pytest rather than CMake add_test())
 
-2. liboqs C Test Executables Executed:
+2. liboqs C Functional & Security Tests:
    - test_kem.exe ML-KEM-512   : PASS (FIPS203, shared secrets equal)
    - test_kem.exe ML-KEM-768   : PASS (FIPS203, shared secrets equal)
    - test_kem.exe ML-KEM-1024  : PASS (FIPS203, shared secrets equal)
    - test_sig.exe ML-DSA-65    : PASS (FIPS204, EUF-CMA + SUF-CMA 50-bit flip tests passed)
 
-3. liboqs Known Answer Test (KAT) Executables Executed:
-   - kat_kem.exe ML-KEM-512    : PASS (KAT vector count=0 generated & verified, exit 0)
-   - kat_kem.exe ML-KEM-768    : PASS (KAT vector count=0 generated & verified, exit 0)
-   - kat_kem.exe ML-KEM-1024   : PASS (KAT vector count=0 generated & verified, exit 0)
-   - kat_sig.exe ML-DSA-65     : PASS (KAT vector count=0 generated & verified, exit 0)
+3. liboqs C Memory Operation Tests (keygen/encaps/decaps & keygen/sign/verify):
+   - test_kem_mem.exe ML-KEM-512  (ops 0,1,2) : PASS (3/3)
+   - test_kem_mem.exe ML-KEM-768  (ops 0,1,2) : PASS (3/3)
+   - test_kem_mem.exe ML-KEM-1024 (ops 0,1,2) : PASS (3/3)
+   - test_sig_mem.exe ML-DSA-65   (ops 0,1,2) : PASS (3/3)
 
-Totals (C test & KAT runs for QuantumChat algorithms):
-   Executed: 8 | Passed: 8 | Failed: 0 | Skipped: 0
-   (Note: Non-QuantumChat experimental algorithms were excluded via OQS_MINIMAL_BUILD due to disk space constraints.)
+4. liboqs Known Answer Tests (KAT) Verified Against Official kats.json SHA-256:
+   - kat_kem.exe ML-KEM-512   : PASS (SHA-256 = c70041a761e01cd6426fa60e9fd6a4412c2be817386c8d0f3334898082512782)
+   - kat_kem.exe ML-KEM-768   : PASS (SHA-256 = 5352539586b6c3df58be6158a6250aeff402bd73060b0a3de68850ac074c17c3)
+   - kat_kem.exe ML-KEM-1024  : PASS (SHA-256 = f580d851e5fb27e6876e5e203fa18be4cdbfd49e05d48fec3d3992c8f43a13e6)
+   - kat_sig.exe ML-DSA-65    : PASS (SHA-256 = 7cb96242eac9907a55b5c84c202f0ebd552419c50b2e986dc2e28f07ecebf072)
+
+Totals (C functional, memory, and KAT runs for QuantumChat algorithms):
+   Executed: 20 | Passed: 20 | Failed: 0 | Skipped: 0
