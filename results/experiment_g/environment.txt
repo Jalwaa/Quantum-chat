@@ -1,10 +1,10 @@
-﻿Timestamp (UTC): 2026-12-15T17:26:04.9229268Z
+﻿Timestamp (UTC): 2026-12-16T07:57:06.0666883Z
 OS: Microsoft Windows NT 10.0.26300.0
 Architecture: AMD64
 Python: Python 3.12.10
 liboqs C Source Tag: 0.17.0 (commit 53cad902c0e2b9104de2497c0cf2c86d1f6a2b83)
 CMake Generator: Ninja
 C Compiler: gcc.exe (Rev5, Built by MSYS2 project) 16.1.0
-Build Flags: -DBUILD_SHARED_LIBS=OFF -DOQS_MINIMAL_BUILD=KEM_ml_kem_512;KEM_ml_kem_768;KEM_ml_kem_1024;SIG_ml_dsa_65
-Enabled KEMs (minimal C test build): ML-KEM-512, ML-KEM-768, ML-KEM-1024
-Enabled Signatures (minimal C test build): ML-DSA-65
+Build Flags: -DBUILD_SHARED_LIBS=OFF (Full liboqs build, all 2144 targets, all algorithms enabled)
+Enabled KEMs: Full liboqs 0.17.0 KEM suite (including ML-KEM-512, ML-KEM-768, ML-KEM-1024)
+Enabled Signatures: Full liboqs 0.17.0 Signature suite (including ML-DSA-65)
