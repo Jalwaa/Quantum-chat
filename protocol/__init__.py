@@ -1,0 +1,75 @@
+"""QuantumChat Phase 2 Protocol Core (framing, handshake, session, key store)."""
+
+from protocol.encoding import (
+    build_data_aad,
+    build_group_sender_key_aad,
+    build_init_signed_payload,
+    build_transcript_hash,
+    enc,
+)
+from protocol.errors import (
+    ERR_AEAD_TAG_FAILED,
+    ERR_AUTH_FAILED,
+    ERR_FRAME_TOO_LARGE,
+    ERR_INVALID_SIGNATURE,
+    ERR_KEY_CONSUMED_OR_MISSING,
+    ERR_KEY_PINNING_VIOLATION,
+    ERR_MALFORMED_FRAME,
+    ERR_REKEY_REQUIRED,
+    ERR_REPLAY_DETECTED,
+    ERR_SENDER_MISMATCH,
+    ERR_SESSION_CLOSED,
+    ERR_TIMESTAMP_OUT_OF_RANGE,
+    ERR_UNAUTHORIZED_GROUP_OP,
+    FramingError,
+    HandshakeError,
+    KeyStoreError,
+    ProtocolError,
+    ReplayError,
+    SessionError,
+)
+from protocol.handshake import InitiatorState, LocalPrekey, create_bundle, finish, initiate, respond
+from protocol.keystore import ClientKeyStore, compute_safety_number
+from protocol.messages import decode_frame, encode_frame, validate_message
+from protocol.session import Session, wipe_bytearray
+
+__all__ = [
+    "enc",
+    "build_init_signed_payload",
+    "build_transcript_hash",
+    "build_data_aad",
+    "build_group_sender_key_aad",
+    "encode_frame",
+    "decode_frame",
+    "validate_message",
+    "LocalPrekey",
+    "InitiatorState",
+    "create_bundle",
+    "initiate",
+    "respond",
+    "finish",
+    "Session",
+    "wipe_bytearray",
+    "ClientKeyStore",
+    "compute_safety_number",
+    "ProtocolError",
+    "FramingError",
+    "HandshakeError",
+    "SessionError",
+    "ReplayError",
+    "KeyStoreError",
+    "ERR_AUTH_FAILED",
+    "ERR_INVALID_SIGNATURE",
+    "ERR_TIMESTAMP_OUT_OF_RANGE",
+    "ERR_KEY_CONSUMED_OR_MISSING",
+    "ERR_SENDER_MISMATCH",
+    "ERR_REPLAY_DETECTED",
+    "ERR_AEAD_TAG_FAILED",
+    "ERR_REKEY_REQUIRED",
+    "ERR_UNAUTHORIZED_GROUP_OP",
+    "ERR_MALFORMED_FRAME",
+    "ERR_FRAME_TOO_LARGE",
+    "ERR_KEY_PINNING_VIOLATION",
+    "ERR_SESSION_CLOSED",
+]
+
