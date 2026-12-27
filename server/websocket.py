@@ -18,7 +18,7 @@ from protocol.errors import (
 from protocol.messages import build_auth_challenge, build_error, decode_frame, encode_frame
 from server.authentication import authenticate_client_sync
 from server.forwarder import FORWARDABLE_MESSAGE_TYPES
-from server.key_directory import fetch_bundle_sync, register_user_sync
+from server.key_directory import fetch_bundle_sync, fetch_identity_sync, register_user_sync
 
 logger = logging.getLogger(__name__)
 ERR_RATE_LIMITED = "ERR_RATE_LIMITED"
@@ -209,6 +209,32 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                             ),
                             config.max_frame_size,
                         )
+                continue
+
+            if msg_type == "FETCH_IDENTITY":
+                if not rate_limiter.allow(authenticated_user_id):
+                    await _send_error(
+                        websocket,
+                        ERR_RATE_LIMITED,
+                        "FETCH_IDENTITY rate limit exceeded; try again later.",
+                        config.max_frame_size,
+                    )
+                    continue
+
+                target_user_id = msg["target_user_id"]
+                try:
+                    identity = await asyncio.to_thread(
+                        fetch_identity_sync,
+                        session_factory,
+                        key_service,
+                        target_user_id,
+                    )
+                except ProtocolError as exc:
+                    await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    continue
+
+                identity_frame = encode_frame(identity, max_frame_size=config.max_frame_size)
+                await websocket.send_bytes(identity_frame)
                 continue
 
             if msg_type in FORWARDABLE_MESSAGE_TYPES:

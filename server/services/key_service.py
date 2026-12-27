@@ -9,7 +9,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from protocol.errors import ERR_KEY_CONSUMED_OR_MISSING, ProtocolError
-from protocol.messages import build_bundle
+from protocol.messages import build_bundle, build_identity
 from server.models import OneTimeKey, User, utc_now
 
 
@@ -89,3 +89,14 @@ class KeyService:
         except Exception:
             db.rollback()
             raise
+
+    def fetch_identity(self, db: Session, target_user_id: str) -> dict[str, Any]:
+        """Return a user's public identity (``dsa_pk``) without consuming any one-time key."""
+        user = db.scalar(select(User).where(User.user_id == target_user_id))
+        if user is None:
+            raise KeyDirectoryError(f"Unknown user '{target_user_id}'.")
+        return build_identity(
+            user_id=user.user_id,
+            display_name=user.display_name,
+            dsa_pk=bytes(user.dsa_pk),
+        )

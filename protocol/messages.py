@@ -26,6 +26,8 @@ MESSAGE_TYPES: frozenset[str] = frozenset(
         "REGISTER",
         "FETCH_BUNDLE",
         "BUNDLE",
+        "FETCH_IDENTITY",
+        "IDENTITY",
         "HANDSHAKE_INIT",
         "HANDSHAKE_ACK",
         "DATA",
@@ -147,6 +149,22 @@ def validate_message(msg: Any) -> dict[str, Any]:
         return {
             "type": msg_type,
             "target_user_id": _require_non_empty_str(msg, "target_user_id"),
+        }
+
+    if msg_type == "FETCH_IDENTITY":
+        _check_exact_keys(msg, {"type", "target_user_id"}, msg_type)
+        return {
+            "type": msg_type,
+            "target_user_id": _require_non_empty_str(msg, "target_user_id"),
+        }
+
+    if msg_type == "IDENTITY":
+        _check_exact_keys(msg, {"type", "user_id", "display_name", "dsa_pk"}, msg_type)
+        return {
+            "type": msg_type,
+            "user_id": _require_non_empty_str(msg, "user_id"),
+            "display_name": _require_non_empty_str(msg, "display_name", max_len=256),
+            "dsa_pk": _require_bytes(msg, "dsa_pk", min_len=1),
         }
 
     if msg_type == "BUNDLE":
@@ -324,6 +342,21 @@ def build_register(
 
 def build_fetch_bundle(target_user_id: str) -> dict[str, Any]:
     return validate_message({"type": "FETCH_BUNDLE", "target_user_id": target_user_id})
+
+
+def build_fetch_identity(target_user_id: str) -> dict[str, Any]:
+    return validate_message({"type": "FETCH_IDENTITY", "target_user_id": target_user_id})
+
+
+def build_identity(user_id: str, display_name: str, dsa_pk: bytes) -> dict[str, Any]:
+    return validate_message(
+        {
+            "type": "IDENTITY",
+            "user_id": user_id,
+            "display_name": display_name,
+            "dsa_pk": dsa_pk,
+        }
+    )
 
 
 def build_bundle(
