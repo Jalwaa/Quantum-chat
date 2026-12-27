@@ -1,0 +1,233 @@
+"""Binary CBOR WebSocket endpoint and challenge-response authentication flow."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+from protocol.errors import (
+    ERR_AUTH_FAILED,
+    ERR_FRAME_TOO_LARGE,
+    ERR_MALFORMED_FRAME,
+    FramingError,
+    ProtocolError,
+)
+from protocol.messages import build_auth_challenge, build_error, decode_frame, encode_frame
+from server.authentication import authenticate_client_sync
+from server.forwarder import FORWARDABLE_MESSAGE_TYPES
+from server.key_directory import fetch_bundle_sync, register_user_sync
+
+logger = logging.getLogger(__name__)
+ERR_RATE_LIMITED = "ERR_RATE_LIMITED"
+LOW_KEY_WARNING = "LOW_KEY_WARNING"
+
+
+async def _send_error(websocket: WebSocket, code: str, message: str, max_frame_size: int) -> None:
+    """Send a CBOR-encoded ERROR frame over the WebSocket."""
+    try:
+        frame = encode_frame(build_error(code, message), max_frame_size=max_frame_size)
+        await websocket.send_bytes(frame)
+    except Exception:
+        # Connection may already be closed.
+        pass
+
+
+async def websocket_endpoint(websocket: WebSocket) -> None:
+    """Authenticated binary CBOR WebSocket endpoint."""
+    app_state = websocket.app.state
+    config = app_state.config
+    manager = app_state.connection_manager
+    forwarder = app_state.forwarder
+    auth_service = app_state.auth_service
+    registration_service = app_state.registration_service
+    key_service = app_state.key_service
+    rate_limiter = app_state.fetch_rate_limiter
+    session_factory = app_state.session_factory
+
+    await websocket.accept()
+
+    nonce = auth_service.generate_challenge()
+    nonce_used = False
+    authenticated_user_id: str | None = None
+
+    try:
+        challenge_frame = encode_frame(
+            build_auth_challenge(nonce),
+            max_frame_size=config.max_frame_size,
+        )
+        await websocket.send_bytes(challenge_frame)
+
+        while True:
+            event = await websocket.receive()
+            if event.get("type") == "websocket.disconnect":
+                break
+
+            raw_bytes: bytes | None = event.get("bytes")
+            if raw_bytes is None:
+                # Reject non-binary (text) WebSocket frames.
+                await _send_error(
+                    websocket,
+                    ERR_MALFORMED_FRAME,
+                    "Binary CBOR frames are required.",
+                    config.max_frame_size,
+                )
+                if authenticated_user_id is None:
+                    await websocket.close(code=1003)
+                    break
+                continue
+
+            if len(raw_bytes) > config.max_frame_size:
+                await _send_error(
+                    websocket,
+                    ERR_FRAME_TOO_LARGE,
+                    f"Frame size {len(raw_bytes)} exceeds maximum {config.max_frame_size} bytes.",
+                    config.max_frame_size,
+                )
+                if authenticated_user_id is None:
+                    await websocket.close(code=1009)
+                    break
+                continue
+
+            try:
+                msg: dict[str, Any] = decode_frame(raw_bytes, max_frame_size=config.max_frame_size)
+            except FramingError as exc:
+                await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                if authenticated_user_id is None:
+                    await websocket.close(code=1008)
+                    break
+                continue
+
+            msg_type = msg["type"]
+
+            if msg_type == "AUTH_RESPONSE":
+                if authenticated_user_id is not None:
+                    await _send_error(
+                        websocket,
+                        ERR_AUTH_FAILED,
+                        "Connection is already authenticated.",
+                        config.max_frame_size,
+                    )
+                    continue
+                if nonce_used:
+                    await _send_error(
+                        websocket,
+                        ERR_AUTH_FAILED,
+                        "Authentication challenge already used.",
+                        config.max_frame_size,
+                    )
+                    await websocket.close(code=1008)
+                    break
+
+                nonce_used = True
+                try:
+                    user = await asyncio.to_thread(
+                        authenticate_client_sync,
+                        session_factory,
+                        auth_service,
+                        msg["user_id"],
+                        nonce,
+                        msg["signature"],
+                    )
+                except ProtocolError as exc:
+                    await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    await websocket.close(code=1008)
+                    break
+
+                authenticated_user_id = user.user_id
+                stale_ws = await manager.add_connection(authenticated_user_id, websocket)
+                if stale_ws is not None:
+                    try:
+                        await stale_ws.close(code=1000)
+                    except Exception:
+                        pass
+                logger.info("User authenticated: user_id=%r", authenticated_user_id)
+                continue
+
+            if msg_type == "REGISTER":
+                try:
+                    await asyncio.to_thread(
+                        register_user_sync,
+                        session_factory,
+                        registration_service,
+                        msg,
+                        authenticated_user_id=authenticated_user_id,
+                    )
+                except ProtocolError as exc:
+                    await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    if authenticated_user_id is None:
+                        await websocket.close(code=1008)
+                        break
+                continue
+
+            if authenticated_user_id is None:
+                await _send_error(
+                    websocket,
+                    ERR_AUTH_FAILED,
+                    "Authentication required before sending protocol messages.",
+                    config.max_frame_size,
+                )
+                await websocket.close(code=1008)
+                break
+
+            if msg_type == "FETCH_BUNDLE":
+                if not rate_limiter.allow(authenticated_user_id):
+                    await _send_error(
+                        websocket,
+                        ERR_RATE_LIMITED,
+                        "FETCH_BUNDLE rate limit exceeded; try again later.",
+                        config.max_frame_size,
+                    )
+                    continue
+
+                target_user_id = msg["target_user_id"]
+                try:
+                    result = await asyncio.to_thread(
+                        fetch_bundle_sync,
+                        session_factory,
+                        key_service,
+                        target_user_id,
+                    )
+                except ProtocolError as exc:
+                    await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    continue
+
+                bundle_frame = encode_frame(result.bundle, max_frame_size=config.max_frame_size)
+                await websocket.send_bytes(bundle_frame)
+
+                if result.remaining_keys < config.low_key_threshold:
+                    target_ws = manager.get_connection(target_user_id)
+                    if target_ws is not None:
+                        await _send_error(
+                            target_ws,
+                            LOW_KEY_WARNING,
+                            (
+                                f"Low one-time key pool: {result.remaining_keys} key(s) remaining "
+                                f"(threshold {config.low_key_threshold}). Please replenish."
+                            ),
+                            config.max_frame_size,
+                        )
+                continue
+
+            if msg_type in FORWARDABLE_MESSAGE_TYPES:
+                try:
+                    await forwarder.forward(authenticated_user_id, msg, raw_bytes)
+                except ProtocolError as exc:
+                    await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                continue
+
+            await _send_error(
+                websocket,
+                ERR_MALFORMED_FRAME,
+                f"Unsupported message type '{msg_type}'.",
+                config.max_frame_size,
+            )
+
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if authenticated_user_id is not None:
+            await manager.remove_connection(authenticated_user_id, websocket)
+            logger.info("User disconnected: user_id=%r", authenticated_user_id)
