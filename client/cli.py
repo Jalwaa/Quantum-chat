@@ -23,7 +23,19 @@ from protocol.errors import (
     KeyStoreError,
 )
 from protocol.keystore import ClientKeyStore
-from protocol.messages import build_register
+from protocol.messages import MAX_ID_LENGTH, build_register
+
+
+def is_valid_user_arg(arg: str) -> bool:
+    """Return True if ``arg`` can be a user_id typed after /chat or /fingerprint.
+
+    Rejects empty or over-long values and any whitespace or control character,
+    so a multi-line paste such as "alice\\nhello" is caught locally instead of
+    being sent to the relay as a nonexistent user_id.
+    """
+    if not arg or len(arg.encode("utf-8")) > MAX_ID_LENGTH:
+        return False
+    return all(ch.isprintable() and not ch.isspace() for ch in arg)
 
 
 def load_or_create_keystore(
@@ -117,15 +129,18 @@ class QuantumChatCLI:
             return True
 
         if cmd == "/chat":
-            if not arg or len(arg.encode("utf-8")) > 256:
-                self.output("Usage: /chat <user>")
+            if not is_valid_user_arg(arg):
+                self.output(
+                    "Usage: /chat <user>  (one username, no spaces; "
+                    "type your message on the next line)"
+                )
                 return True
             await self._cmd_chat(arg)
             return True
 
         if cmd == "/fingerprint":
-            if not arg or len(arg.encode("utf-8")) > 256:
-                self.output("Usage: /fingerprint <user>")
+            if not is_valid_user_arg(arg):
+                self.output("Usage: /fingerprint <user>  (one username, no spaces)")
                 return True
             await self._cmd_fingerprint(arg)
             return True
