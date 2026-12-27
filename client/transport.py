@@ -118,8 +118,9 @@ class RelayClient:
         dsa_sk: bytes,
         *,
         sig: Signature | None = None,
+        initial_register: dict[str, Any] | None = None,
     ) -> None:
-        """Connect to the relay, complete ML-DSA-65 challenge-response, and wait for AUTH_OK."""
+        """Connect to the relay, optionally register, complete ML-DSA-65 auth, and wait for AUTH_OK."""
         if self._ws is not None:
             raise ClientError("Client is already connected.", code=ERR_MALFORMED_FRAME)
         if not user_id:
@@ -148,6 +149,9 @@ class RelayClient:
                     f"Expected AUTH_CHALLENGE, got {challenge['type']}.",
                     code=ERR_AUTH_FAILED,
                 )
+
+            if initial_register is not None:
+                await self._send_protocol_frame(initial_register, timeout=self.config.auth_timeout)
 
             payload = challenge["nonce"] + AUTH_DOMAIN_SEPARATOR
             signature = signer.sign(bytes(dsa_sk), payload)
