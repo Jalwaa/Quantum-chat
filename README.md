@@ -16,9 +16,10 @@
 6. [Setup Guide (Phase 0)](#setup-guide-phase-0)
 7. [Cryptographic Smoke Test](#cryptographic-smoke-test)
 8. [Group Chat (Phase 5)](#group-chat-phase-5)
-9. [Specification](#specification)
-10. [Git Workflow & Branch Recommendations](#git-workflow--branch-recommendations)
-11. [References](#references)
+9. [Security Validation (Phase 6)](#security-validation-phase-6)
+10. [Specification](#specification)
+11. [Git Workflow & Branch Recommendations](#git-workflow--branch-recommendations)
+12. [References](#references)
 
 ---
 
@@ -139,6 +140,17 @@ In the chat client:
 | `/group list` | List your groups |
 
 Group messages appear as `[group] sender: text`. Members must be online when the group is created or changed.
+
+## Security Validation (Phase 6)
+
+Automated attack tests run real clients against a real relay, with the test playing a malicious user or a compromised relay (tampering, replays, key substitution, stale and spoofed handshakes, cross-session and cross-group relabelling). A second script captures a real session and proves that the network traffic, server database and server log contain no plaintext and no private or session keys.
+
+```bash
+python -m bench.security_validation   # Day 24: pass/fail table -> results/experiment_g/attack_results.md
+python -m bench.security_evidence     # Day 25: evidence scan  -> results/experiment_g/evidence_scan.md
+```
+
+The threat model, method, Wireshark steps and limitations are in [docs/security_validation.md](docs/security_validation.md).
 
 ## Specification
 

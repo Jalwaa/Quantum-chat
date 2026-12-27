@@ -1,0 +1,336 @@
+QuantumChat Day 25 capture: every WebSocket message, unmasked and decompressed, as Wireshark decodes it.
+
+#001 conn 1 client->server 47799 bytes: REGISTER user_id='alice' display_name='Alice' dsa_pk=<1952 bytes> prekeys=<list of 10>
+  0000  a5 64 74 79 70 65 68 52 45 47 49 53 54 45 52 67  .dtypehREGISTERg
+  0010  75 73 65 72 5f 69 64 65 61 6c 69 63 65 6c 64 69  user_idealiceldi
+  0020  73 70 6c 61 79 5f 6e 61 6d 65 65 41 6c 69 63 65  splay_nameeAlice
+  0030  66 64 73 61 5f 70 6b 59 07 a0 0e 4a c5 5c 42 58  fdsa_pkY...J.\BX
+  0040  df 41 03 bd 99 25 94 51 1a b6 1e 61 91 b4 85 b2  .A...%.Q...a....
+  0050  65 e2 ed 09 b2 9d 2a 88 62 dd f2 a8 79 a5 85 2a  e.....*.b...y..*
+  ... (47703 more bytes)
+
+#002 conn 1 client->server 3356 bytes: AUTH_RESPONSE user_id='alice' signature=<3309 bytes>
+  0000  a3 64 74 79 70 65 6d 41 55 54 48 5f 52 45 53 50  .dtypemAUTH_RESP
+  0010  4f 4e 53 45 67 75 73 65 72 5f 69 64 65 61 6c 69  ONSEguser_ideali
+  0020  63 65 69 73 69 67 6e 61 74 75 72 65 59 0c ed 85  ceisignatureY...
+  0030  d1 b1 ba 58 3d df 5e 3c 98 c9 1c 8f 0f b7 6d 99  ...X=.^<......m.
+  0040  1b ec 0c 93 20 e9 ed 3c 60 5d 65 32 a5 51 66 2e  .... ..<`]e2.Qf.
+  0050  29 c1 ae 1c be 57 07 f6 c0 dc 21 dc e2 42 36 9f  )....W....!..B6.
+  ... (3260 more bytes)
+
+#003 conn 1 client->server 38 bytes: FETCH_BUNDLE target_user_id='bob'
+  0000  a2 64 74 79 70 65 6c 46 45 54 43 48 5f 42 55 4e  .dtypelFETCH_BUN
+  0010  44 4c 45 6e 74 61 72 67 65 74 5f 75 73 65 72 5f  DLEntarget_user_
+  0020  69 64 63 62 6f 62                                idcbob
+
+#004 conn 1 client->server 4511 bytes: HANDSHAKE_INIT from='alice' to='bob' key_id='c1f9cecb0912319c93365538eeec5148' ct=<1088 bytes> timestamp=1798393639 signature=<3309 bytes>
+  0000  a7 64 74 79 70 65 6e 48 41 4e 44 53 48 41 4b 45  .dtypenHANDSHAKE
+  0010  5f 49 4e 49 54 64 66 72 6f 6d 65 61 6c 69 63 65  _INITdfromealice
+  0020  62 74 6f 63 62 6f 62 66 6b 65 79 5f 69 64 78 20  btocbobfkey_idx 
+  0030  63 31 66 39 63 65 63 62 30 39 31 32 33 31 39 63  c1f9cecb0912319c
+  0040  39 33 33 36 35 35 33 38 65 65 65 63 35 31 34 38  93365538eeec5148
+  0050  62 63 74 59 04 40 c9 36 22 f6 de 60 16 c2 64 b6  bctY.@.6"..`..d.
+  ... (4415 more bytes)
+
+#005 conn 1 client->server 188 bytes: DATA session_id=<16 bytes> sender='alice' receiver='bob' group_id=None counter=1 nonce=<12 bytes> ciphertext_tag=<68 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 58 64 8e 89 65 2b 04 dc 33  ion_idPXd..e+..3
+  0020  8f d4 4c cb e0 16 5e 66 73 65 6e 64 65 72 65 61  ..L...^fsenderea
+  0030  6c 69 63 65 68 72 65 63 65 69 76 65 72 63 62 6f  licehreceivercbo
+  0040  62 68 67 72 6f 75 70 5f 69 64 f6 67 63 6f 75 6e  bhgroup_id.gcoun
+  0050  74 65 72 01 65 6e 6f 6e 63 65 4c a6 96 de b9 ae  ter.enonceL.....
+  ... (92 more bytes)
+
+#006 conn 1 client->server 3403 bytes: GROUP_CREATE group_id='study' epoch=0 admin_id='alice' members=<list of 3> signature=<3309 bytes>
+  0000  a6 64 74 79 70 65 6c 47 52 4f 55 50 5f 43 52 45  .dtypelGROUP_CRE
+  0010  41 54 45 68 67 72 6f 75 70 5f 69 64 65 73 74 75  ATEhgroup_idestu
+  0020  64 79 65 65 70 6f 63 68 00 68 61 64 6d 69 6e 5f  dyeepoch.hadmin_
+  0030  69 64 65 61 6c 69 63 65 67 6d 65 6d 62 65 72 73  idealicegmembers
+  0040  83 65 61 6c 69 63 65 63 62 6f 62 65 63 61 72 6f  .ealicecbobecaro
+  0050  6c 69 73 69 67 6e 61 74 75 72 65 59 0c ed e9 93  lisignatureY....
+  ... (3307 more bytes)
+
+#007 conn 1 client->server 201 bytes: DATA session_id=<16 bytes> sender='alice' receiver='bob' group_id='study' counter=2 nonce=<12 bytes> ciphertext_tag=<76 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 58 64 8e 89 65 2b 04 dc 33  ion_idPXd..e+..3
+  0020  8f d4 4c cb e0 16 5e 66 73 65 6e 64 65 72 65 61  ..L...^fsenderea
+  0030  6c 69 63 65 68 72 65 63 65 69 76 65 72 63 62 6f  licehreceivercbo
+  0040  62 68 67 72 6f 75 70 5f 69 64 65 73 74 75 64 79  bhgroup_idestudy
+  0050  67 63 6f 75 6e 74 65 72 02 65 6e 6f 6e 63 65 4c  gcounter.enonceL
+  ... (105 more bytes)
+
+#008 conn 1 client->server 40 bytes: FETCH_BUNDLE target_user_id='carol'
+  0000  a2 64 74 79 70 65 6c 46 45 54 43 48 5f 42 55 4e  .dtypelFETCH_BUN
+  0010  44 4c 45 6e 74 61 72 67 65 74 5f 75 73 65 72 5f  DLEntarget_user_
+  0020  69 64 65 63 61 72 6f 6c                          idecarol
+
+#009 conn 1 client->server 4513 bytes: HANDSHAKE_INIT from='alice' to='carol' key_id='60864e38ac804e9c621521d841e4e968' ct=<1088 bytes> timestamp=1798393640 signature=<3309 bytes>
+  0000  a7 64 74 79 70 65 6e 48 41 4e 44 53 48 41 4b 45  .dtypenHANDSHAKE
+  0010  5f 49 4e 49 54 64 66 72 6f 6d 65 61 6c 69 63 65  _INITdfromealice
+  0020  62 74 6f 65 63 61 72 6f 6c 66 6b 65 79 5f 69 64  btoecarolfkey_id
+  0030  78 20 36 30 38 36 34 65 33 38 61 63 38 30 34 65  x 60864e38ac804e
+  0040  39 63 36 32 31 35 32 31 64 38 34 31 65 34 65 39  9c621521d841e4e9
+  0050  36 38 62 63 74 59 04 40 65 3b 09 17 72 92 94 78  68bctY.@e;..r..x
+  ... (4417 more bytes)
+
+#010 conn 1 client->server 203 bytes: DATA session_id=<16 bytes> sender='alice' receiver='carol' group_id='study' counter=1 nonce=<12 bytes> ciphertext_tag=<76 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 76 8b 32 b9 69 9c c9 7e bf  ion_idPv.2.i..~.
+  0020  16 07 f2 93 02 83 d8 66 73 65 6e 64 65 72 65 61  .......fsenderea
+  0030  6c 69 63 65 68 72 65 63 65 69 76 65 72 65 63 61  licehreceivereca
+  0040  72 6f 6c 68 67 72 6f 75 70 5f 69 64 65 73 74 75  rolhgroup_idestu
+  0050  64 79 67 63 6f 75 6e 74 65 72 01 65 6e 6f 6e 63  dygcounter.enonc
+  ... (107 more bytes)
+
+#011 conn 1 server->client 61 bytes: AUTH_CHALLENGE nonce=<32 bytes>
+  0000  a2 64 74 79 70 65 6e 41 55 54 48 5f 43 48 41 4c  .dtypenAUTH_CHAL
+  0010  4c 45 4e 47 45 65 6e 6f 6e 63 65 58 20 55 7a 89  LENGEenonceX Uz.
+  0020  95 1d b9 b3 e1 6c c0 85 da f6 72 18 fd 7c e6 06  .....l....r..|..
+  0030  c4 55 e4 44 39 1b a9 1b 23 2d fe 8c ac           .U.D9...#-...
+
+#012 conn 1 server->client 28 bytes: AUTH_OK user_id='alice'
+  0000  a2 64 74 79 70 65 67 41 55 54 48 5f 4f 4b 67 75  .dtypegAUTH_OKgu
+  0010  73 65 72 5f 69 64 65 61 6c 69 63 65              ser_idealice
+
+#013 conn 1 server->client 6564 bytes: BUNDLE user_id='bob' dsa_pk=<1952 bytes> key_id='c1f9cecb0912319c93365538eeec5148' kem_name='ML-KEM-768' kem_pk=<1184 bytes> signature=<3309 bytes>
+  0000  a7 64 74 79 70 65 66 42 55 4e 44 4c 45 67 75 73  .dtypefBUNDLEgus
+  0010  65 72 5f 69 64 63 62 6f 62 66 64 73 61 5f 70 6b  er_idcbobfdsa_pk
+  0020  59 07 a0 3e da 38 c4 83 4e dc e6 e2 ad 70 fc 6c  Y..>.8..N....p.l
+  0030  ac f8 92 c0 4f d1 51 86 d2 f5 e7 54 98 b7 76 a2  ....O.Q....T..v.
+  0040  81 c0 8d 63 f9 50 ab fc d4 dc dd 15 d2 77 aa 3e  ...c.P.......w.>
+  0050  e9 27 5d ee 26 d8 84 88 95 8f ce a3 aa 2c 84 7c  .'].&........,.|
+  ... (6468 more bytes)
+
+#014 conn 1 server->client 122 bytes: HANDSHAKE_ACK from='bob' to='alice' session_id=<16 bytes> nonce=<12 bytes> confirmation=<23 bytes>
+  0000  a6 64 74 79 70 65 6d 48 41 4e 44 53 48 41 4b 45  .dtypemHANDSHAKE
+  0010  5f 41 43 4b 64 66 72 6f 6d 63 62 6f 62 62 74 6f  _ACKdfromcbobbto
+  0020  65 61 6c 69 63 65 6a 73 65 73 73 69 6f 6e 5f 69  ealicejsession_i
+  0030  64 50 58 64 8e 89 65 2b 04 dc 33 8f d4 4c cb e0  dPXd..e+..3..L..
+  0040  16 5e 65 6e 6f 6e 63 65 4c e6 8b d7 70 e8 02 4a  .^enonceL...p..J
+  0050  58 a1 62 f2 63 6c 63 6f 6e 66 69 72 6d 61 74 69  X.b.clconfirmati
+  ... (26 more bytes)
+
+#015 conn 1 server->client 175 bytes: DATA session_id=<16 bytes> sender='bob' receiver='alice' group_id=None counter=1 nonce=<12 bytes> ciphertext_tag=<55 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 58 64 8e 89 65 2b 04 dc 33  ion_idPXd..e+..3
+  0020  8f d4 4c cb e0 16 5e 66 73 65 6e 64 65 72 63 62  ..L...^fsendercb
+  0030  6f 62 68 72 65 63 65 69 76 65 72 65 61 6c 69 63  obhreceiverealic
+  0040  65 68 67 72 6f 75 70 5f 69 64 f6 67 63 6f 75 6e  ehgroup_id.gcoun
+  0050  74 65 72 01 65 6e 6f 6e 63 65 4c b8 6a 50 ef 97  ter.enonceL.jP..
+  ... (79 more bytes)
+
+#016 conn 1 server->client 3403 bytes: GROUP_CREATE group_id='study' epoch=0 admin_id='alice' members=<list of 3> signature=<3309 bytes>
+  0000  a6 64 74 79 70 65 6c 47 52 4f 55 50 5f 43 52 45  .dtypelGROUP_CRE
+  0010  41 54 45 68 67 72 6f 75 70 5f 69 64 65 73 74 75  ATEhgroup_idestu
+  0020  64 79 65 65 70 6f 63 68 00 68 61 64 6d 69 6e 5f  dyeepoch.hadmin_
+  0030  69 64 65 61 6c 69 63 65 67 6d 65 6d 62 65 72 73  idealicegmembers
+  0040  83 65 61 6c 69 63 65 63 62 6f 62 65 63 61 72 6f  .ealicecbobecaro
+  0050  6c 69 73 69 67 6e 61 74 75 72 65 59 0c ed e9 93  lisignatureY....
+  ... (3307 more bytes)
+
+#017 conn 1 server->client 6566 bytes: BUNDLE user_id='carol' dsa_pk=<1952 bytes> key_id='60864e38ac804e9c621521d841e4e968' kem_name='ML-KEM-768' kem_pk=<1184 bytes> signature=<3309 bytes>
+  0000  a7 64 74 79 70 65 66 42 55 4e 44 4c 45 67 75 73  .dtypefBUNDLEgus
+  0010  65 72 5f 69 64 65 63 61 72 6f 6c 66 64 73 61 5f  er_idecarolfdsa_
+  0020  70 6b 59 07 a0 ed fc cd 98 53 a9 c0 18 f6 84 c9  pkY......S......
+  0030  b4 61 15 d4 cb ff 4a 4c 9e 33 50 68 b1 72 d7 ed  .a....JL.3Ph.r..
+  0040  b1 93 cd b2 b9 f8 ef 1a 83 aa fd 7c 15 79 7d ef  ...........|.y}.
+  0050  09 5d 6e 94 71 e8 6d e8 92 46 25 82 2d ad 9a 76  .]n.q.m..F%.-..v
+  ... (6470 more bytes)
+
+#018 conn 1 server->client 124 bytes: HANDSHAKE_ACK from='carol' to='alice' session_id=<16 bytes> nonce=<12 bytes> confirmation=<23 bytes>
+  0000  a6 64 74 79 70 65 6d 48 41 4e 44 53 48 41 4b 45  .dtypemHANDSHAKE
+  0010  5f 41 43 4b 64 66 72 6f 6d 65 63 61 72 6f 6c 62  _ACKdfromecarolb
+  0020  74 6f 65 61 6c 69 63 65 6a 73 65 73 73 69 6f 6e  toealicejsession
+  0030  5f 69 64 50 76 8b 32 b9 69 9c c9 7e bf 16 07 f2  _idPv.2.i..~....
+  0040  93 02 83 d8 65 6e 6f 6e 63 65 4c 5c 18 ac 20 d1  ....enonceL\.. .
+  0050  95 5b 7b 47 ba 39 aa 6c 63 6f 6e 66 69 72 6d 61  .[{G.9.lconfirma
+  ... (28 more bytes)
+
+#019 conn 2 client->server 47795 bytes: REGISTER user_id='bob' display_name='Bob' dsa_pk=<1952 bytes> prekeys=<list of 10>
+  0000  a5 64 74 79 70 65 68 52 45 47 49 53 54 45 52 67  .dtypehREGISTERg
+  0010  75 73 65 72 5f 69 64 63 62 6f 62 6c 64 69 73 70  user_idcbobldisp
+  0020  6c 61 79 5f 6e 61 6d 65 63 42 6f 62 66 64 73 61  lay_namecBobfdsa
+  0030  5f 70 6b 59 07 a0 3e da 38 c4 83 4e dc e6 e2 ad  _pkY..>.8..N....
+  0040  70 fc 6c ac f8 92 c0 4f d1 51 86 d2 f5 e7 54 98  p.l....O.Q....T.
+  0050  b7 76 a2 81 c0 8d 63 f9 50 ab fc d4 dc dd 15 d2  .v....c.P.......
+  ... (47699 more bytes)
+
+#020 conn 2 client->server 3354 bytes: AUTH_RESPONSE user_id='bob' signature=<3309 bytes>
+  0000  a3 64 74 79 70 65 6d 41 55 54 48 5f 52 45 53 50  .dtypemAUTH_RESP
+  0010  4f 4e 53 45 67 75 73 65 72 5f 69 64 63 62 6f 62  ONSEguser_idcbob
+  0020  69 73 69 67 6e 61 74 75 72 65 59 0c ed 9f 2a 2a  isignatureY...**
+  0030  b7 2e 1e 50 65 fb de 24 40 38 7f 30 f1 5a f3 46  ...Pe..$@8.0.Z.F
+  0040  b7 02 19 99 06 e1 48 1d 46 86 7b a0 a7 07 72 12  ......H.F.{...r.
+  0050  6a 6c 41 82 da f9 e9 e0 06 2f 4a db 5d 7a e8 55  jlA....../J.]z.U
+  ... (3258 more bytes)
+
+#021 conn 2 client->server 42 bytes: FETCH_IDENTITY target_user_id='alice'
+  0000  a2 64 74 79 70 65 6e 46 45 54 43 48 5f 49 44 45  .dtypenFETCH_IDE
+  0010  4e 54 49 54 59 6e 74 61 72 67 65 74 5f 75 73 65  NTITYntarget_use
+  0020  72 5f 69 64 65 61 6c 69 63 65                    r_idealice
+
+#022 conn 2 client->server 122 bytes: HANDSHAKE_ACK from='bob' to='alice' session_id=<16 bytes> nonce=<12 bytes> confirmation=<23 bytes>
+  0000  a6 64 74 79 70 65 6d 48 41 4e 44 53 48 41 4b 45  .dtypemHANDSHAKE
+  0010  5f 41 43 4b 64 66 72 6f 6d 63 62 6f 62 62 74 6f  _ACKdfromcbobbto
+  0020  65 61 6c 69 63 65 6a 73 65 73 73 69 6f 6e 5f 69  ealicejsession_i
+  0030  64 50 58 64 8e 89 65 2b 04 dc 33 8f d4 4c cb e0  dPXd..e+..3..L..
+  0040  16 5e 65 6e 6f 6e 63 65 4c e6 8b d7 70 e8 02 4a  .^enonceL...p..J
+  0050  58 a1 62 f2 63 6c 63 6f 6e 66 69 72 6d 61 74 69  X.b.clconfirmati
+  ... (26 more bytes)
+
+#023 conn 2 client->server 175 bytes: DATA session_id=<16 bytes> sender='bob' receiver='alice' group_id=None counter=1 nonce=<12 bytes> ciphertext_tag=<55 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 58 64 8e 89 65 2b 04 dc 33  ion_idPXd..e+..3
+  0020  8f d4 4c cb e0 16 5e 66 73 65 6e 64 65 72 63 62  ..L...^fsendercb
+  0030  6f 62 68 72 65 63 65 69 76 65 72 65 61 6c 69 63  obhreceiverealic
+  0040  65 68 67 72 6f 75 70 5f 69 64 f6 67 63 6f 75 6e  ehgroup_id.gcoun
+  0050  74 65 72 01 65 6e 6f 6e 63 65 4c b8 6a 50 ef 97  ter.enonceL.jP..
+  ... (79 more bytes)
+
+#024 conn 2 server->client 61 bytes: AUTH_CHALLENGE nonce=<32 bytes>
+  0000  a2 64 74 79 70 65 6e 41 55 54 48 5f 43 48 41 4c  .dtypenAUTH_CHAL
+  0010  4c 45 4e 47 45 65 6e 6f 6e 63 65 58 20 5a 90 e4  LENGEenonceX Z..
+  0020  d6 2c 7b c8 a1 ee 77 9e 84 49 97 59 65 3e dd 19  .,{...w..I.Ye>..
+  0030  3c 48 19 e6 12 ae 5d 4f 93 c4 40 d0 09           <H....]O..@..
+
+#025 conn 2 server->client 26 bytes: AUTH_OK user_id='bob'
+  0000  a2 64 74 79 70 65 67 41 55 54 48 5f 4f 4b 67 75  .dtypegAUTH_OKgu
+  0010  73 65 72 5f 69 64 63 62 6f 62                    ser_idcbob
+
+#026 conn 2 server->client 4511 bytes: HANDSHAKE_INIT from='alice' to='bob' key_id='c1f9cecb0912319c93365538eeec5148' ct=<1088 bytes> timestamp=1798393639 signature=<3309 bytes>
+  0000  a7 64 74 79 70 65 6e 48 41 4e 44 53 48 41 4b 45  .dtypenHANDSHAKE
+  0010  5f 49 4e 49 54 64 66 72 6f 6d 65 61 6c 69 63 65  _INITdfromealice
+  0020  62 74 6f 63 62 6f 62 66 6b 65 79 5f 69 64 78 20  btocbobfkey_idx 
+  0030  63 31 66 39 63 65 63 62 30 39 31 32 33 31 39 63  c1f9cecb0912319c
+  0040  39 33 33 36 35 35 33 38 65 65 65 63 35 31 34 38  93365538eeec5148
+  0050  62 63 74 59 04 40 c9 36 22 f6 de 60 16 c2 64 b6  bctY.@.6"..`..d.
+  ... (4415 more bytes)
+
+#027 conn 2 server->client 2010 bytes: IDENTITY user_id='alice' display_name='Alice' dsa_pk=<1952 bytes>
+  0000  a4 64 74 79 70 65 68 49 44 45 4e 54 49 54 59 67  .dtypehIDENTITYg
+  0010  75 73 65 72 5f 69 64 65 61 6c 69 63 65 6c 64 69  user_idealiceldi
+  0020  73 70 6c 61 79 5f 6e 61 6d 65 65 41 6c 69 63 65  splay_nameeAlice
+  0030  66 64 73 61 5f 70 6b 59 07 a0 0e 4a c5 5c 42 58  fdsa_pkY...J.\BX
+  0040  df 41 03 bd 99 25 94 51 1a b6 1e 61 91 b4 85 b2  .A...%.Q...a....
+  0050  65 e2 ed 09 b2 9d 2a 88 62 dd f2 a8 79 a5 85 2a  e.....*.b...y..*
+  ... (1914 more bytes)
+
+#028 conn 2 server->client 188 bytes: DATA session_id=<16 bytes> sender='alice' receiver='bob' group_id=None counter=1 nonce=<12 bytes> ciphertext_tag=<68 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 58 64 8e 89 65 2b 04 dc 33  ion_idPXd..e+..3
+  0020  8f d4 4c cb e0 16 5e 66 73 65 6e 64 65 72 65 61  ..L...^fsenderea
+  0030  6c 69 63 65 68 72 65 63 65 69 76 65 72 63 62 6f  licehreceivercbo
+  0040  62 68 67 72 6f 75 70 5f 69 64 f6 67 63 6f 75 6e  bhgroup_id.gcoun
+  0050  74 65 72 01 65 6e 6f 6e 63 65 4c a6 96 de b9 ae  ter.enonceL.....
+  ... (92 more bytes)
+
+#029 conn 2 server->client 3403 bytes: GROUP_CREATE group_id='study' epoch=0 admin_id='alice' members=<list of 3> signature=<3309 bytes>
+  0000  a6 64 74 79 70 65 6c 47 52 4f 55 50 5f 43 52 45  .dtypelGROUP_CRE
+  0010  41 54 45 68 67 72 6f 75 70 5f 69 64 65 73 74 75  ATEhgroup_idestu
+  0020  64 79 65 65 70 6f 63 68 00 68 61 64 6d 69 6e 5f  dyeepoch.hadmin_
+  0030  69 64 65 61 6c 69 63 65 67 6d 65 6d 62 65 72 73  idealicegmembers
+  0040  83 65 61 6c 69 63 65 63 62 6f 62 65 63 61 72 6f  .ealicecbobecaro
+  0050  6c 69 73 69 67 6e 61 74 75 72 65 59 0c ed e9 93  lisignatureY....
+  ... (3307 more bytes)
+
+#030 conn 2 server->client 201 bytes: DATA session_id=<16 bytes> sender='alice' receiver='bob' group_id='study' counter=2 nonce=<12 bytes> ciphertext_tag=<76 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 58 64 8e 89 65 2b 04 dc 33  ion_idPXd..e+..3
+  0020  8f d4 4c cb e0 16 5e 66 73 65 6e 64 65 72 65 61  ..L...^fsenderea
+  0030  6c 69 63 65 68 72 65 63 65 69 76 65 72 63 62 6f  licehreceivercbo
+  0040  62 68 67 72 6f 75 70 5f 69 64 65 73 74 75 64 79  bhgroup_idestudy
+  0050  67 63 6f 75 6e 74 65 72 02 65 6e 6f 6e 63 65 4c  gcounter.enonceL
+  ... (105 more bytes)
+
+#031 conn 3 client->server 47799 bytes: REGISTER user_id='carol' display_name='Carol' dsa_pk=<1952 bytes> prekeys=<list of 10>
+  0000  a5 64 74 79 70 65 68 52 45 47 49 53 54 45 52 67  .dtypehREGISTERg
+  0010  75 73 65 72 5f 69 64 65 63 61 72 6f 6c 6c 64 69  user_idecarolldi
+  0020  73 70 6c 61 79 5f 6e 61 6d 65 65 43 61 72 6f 6c  splay_nameeCarol
+  0030  66 64 73 61 5f 70 6b 59 07 a0 ed fc cd 98 53 a9  fdsa_pkY......S.
+  0040  c0 18 f6 84 c9 b4 61 15 d4 cb ff 4a 4c 9e 33 50  ......a....JL.3P
+  0050  68 b1 72 d7 ed b1 93 cd b2 b9 f8 ef 1a 83 aa fd  h.r.............
+  ... (47703 more bytes)
+
+#032 conn 3 client->server 3356 bytes: AUTH_RESPONSE user_id='carol' signature=<3309 bytes>
+  0000  a3 64 74 79 70 65 6d 41 55 54 48 5f 52 45 53 50  .dtypemAUTH_RESP
+  0010  4f 4e 53 45 67 75 73 65 72 5f 69 64 65 63 61 72  ONSEguser_idecar
+  0020  6f 6c 69 73 69 67 6e 61 74 75 72 65 59 0c ed 4d  olisignatureY..M
+  0030  48 b9 1a 7f 76 1b d7 1e b7 78 eb 98 93 0e 06 12  H...v....x......
+  0040  21 69 a0 a5 85 d9 84 19 a0 0e 34 8c 31 d0 8d 2e  !i........4.1...
+  0050  98 79 b4 14 8f 8e 06 1b df 54 dd 00 99 ed 16 ea  .y.......T......
+  ... (3260 more bytes)
+
+#033 conn 3 client->server 42 bytes: FETCH_IDENTITY target_user_id='alice'
+  0000  a2 64 74 79 70 65 6e 46 45 54 43 48 5f 49 44 45  .dtypenFETCH_IDE
+  0010  4e 54 49 54 59 6e 74 61 72 67 65 74 5f 75 73 65  NTITYntarget_use
+  0020  72 5f 69 64 65 61 6c 69 63 65                    r_idealice
+
+#034 conn 3 client->server 42 bytes: FETCH_IDENTITY target_user_id='alice'
+  0000  a2 64 74 79 70 65 6e 46 45 54 43 48 5f 49 44 45  .dtypenFETCH_IDE
+  0010  4e 54 49 54 59 6e 74 61 72 67 65 74 5f 75 73 65  NTITYntarget_use
+  0020  72 5f 69 64 65 61 6c 69 63 65                    r_idealice
+
+#035 conn 3 client->server 124 bytes: HANDSHAKE_ACK from='carol' to='alice' session_id=<16 bytes> nonce=<12 bytes> confirmation=<23 bytes>
+  0000  a6 64 74 79 70 65 6d 48 41 4e 44 53 48 41 4b 45  .dtypemHANDSHAKE
+  0010  5f 41 43 4b 64 66 72 6f 6d 65 63 61 72 6f 6c 62  _ACKdfromecarolb
+  0020  74 6f 65 61 6c 69 63 65 6a 73 65 73 73 69 6f 6e  toealicejsession
+  0030  5f 69 64 50 76 8b 32 b9 69 9c c9 7e bf 16 07 f2  _idPv.2.i..~....
+  0040  93 02 83 d8 65 6e 6f 6e 63 65 4c 5c 18 ac 20 d1  ....enonceL\.. .
+  0050  95 5b 7b 47 ba 39 aa 6c 63 6f 6e 66 69 72 6d 61  .[{G.9.lconfirma
+  ... (28 more bytes)
+
+#036 conn 3 server->client 61 bytes: AUTH_CHALLENGE nonce=<32 bytes>
+  0000  a2 64 74 79 70 65 6e 41 55 54 48 5f 43 48 41 4c  .dtypenAUTH_CHAL
+  0010  4c 45 4e 47 45 65 6e 6f 6e 63 65 58 20 07 c7 7e  LENGEenonceX ..~
+  0020  d5 33 e1 f2 39 91 69 3e 3f 92 41 69 70 41 e4 ab  .3..9.i>?.AipA..
+  0030  de b6 04 89 84 c5 4d 87 5b 7d 16 5e 89           ......M.[}.^.
+
+#037 conn 3 server->client 28 bytes: AUTH_OK user_id='carol'
+  0000  a2 64 74 79 70 65 67 41 55 54 48 5f 4f 4b 67 75  .dtypegAUTH_OKgu
+  0010  73 65 72 5f 69 64 65 63 61 72 6f 6c              ser_idecarol
+
+#038 conn 3 server->client 3403 bytes: GROUP_CREATE group_id='study' epoch=0 admin_id='alice' members=<list of 3> signature=<3309 bytes>
+  0000  a6 64 74 79 70 65 6c 47 52 4f 55 50 5f 43 52 45  .dtypelGROUP_CRE
+  0010  41 54 45 68 67 72 6f 75 70 5f 69 64 65 73 74 75  ATEhgroup_idestu
+  0020  64 79 65 65 70 6f 63 68 00 68 61 64 6d 69 6e 5f  dyeepoch.hadmin_
+  0030  69 64 65 61 6c 69 63 65 67 6d 65 6d 62 65 72 73  idealicegmembers
+  0040  83 65 61 6c 69 63 65 63 62 6f 62 65 63 61 72 6f  .ealicecbobecaro
+  0050  6c 69 73 69 67 6e 61 74 75 72 65 59 0c ed e9 93  lisignatureY....
+  ... (3307 more bytes)
+
+#039 conn 3 server->client 2010 bytes: IDENTITY user_id='alice' display_name='Alice' dsa_pk=<1952 bytes>
+  0000  a4 64 74 79 70 65 68 49 44 45 4e 54 49 54 59 67  .dtypehIDENTITYg
+  0010  75 73 65 72 5f 69 64 65 61 6c 69 63 65 6c 64 69  user_idealiceldi
+  0020  73 70 6c 61 79 5f 6e 61 6d 65 65 41 6c 69 63 65  splay_nameeAlice
+  0030  66 64 73 61 5f 70 6b 59 07 a0 0e 4a c5 5c 42 58  fdsa_pkY...J.\BX
+  0040  df 41 03 bd 99 25 94 51 1a b6 1e 61 91 b4 85 b2  .A...%.Q...a....
+  0050  65 e2 ed 09 b2 9d 2a 88 62 dd f2 a8 79 a5 85 2a  e.....*.b...y..*
+  ... (1914 more bytes)
+
+#040 conn 3 server->client 4513 bytes: HANDSHAKE_INIT from='alice' to='carol' key_id='60864e38ac804e9c621521d841e4e968' ct=<1088 bytes> timestamp=1798393640 signature=<3309 bytes>
+  0000  a7 64 74 79 70 65 6e 48 41 4e 44 53 48 41 4b 45  .dtypenHANDSHAKE
+  0010  5f 49 4e 49 54 64 66 72 6f 6d 65 61 6c 69 63 65  _INITdfromealice
+  0020  62 74 6f 65 63 61 72 6f 6c 66 6b 65 79 5f 69 64  btoecarolfkey_id
+  0030  78 20 36 30 38 36 34 65 33 38 61 63 38 30 34 65  x 60864e38ac804e
+  0040  39 63 36 32 31 35 32 31 64 38 34 31 65 34 65 39  9c621521d841e4e9
+  0050  36 38 62 63 74 59 04 40 65 3b 09 17 72 92 94 78  68bctY.@e;..r..x
+  ... (4417 more bytes)
+
+#041 conn 3 server->client 2010 bytes: IDENTITY user_id='alice' display_name='Alice' dsa_pk=<1952 bytes>
+  0000  a4 64 74 79 70 65 68 49 44 45 4e 54 49 54 59 67  .dtypehIDENTITYg
+  0010  75 73 65 72 5f 69 64 65 61 6c 69 63 65 6c 64 69  user_idealiceldi
+  0020  73 70 6c 61 79 5f 6e 61 6d 65 65 41 6c 69 63 65  splay_nameeAlice
+  0030  66 64 73 61 5f 70 6b 59 07 a0 0e 4a c5 5c 42 58  fdsa_pkY...J.\BX
+  0040  df 41 03 bd 99 25 94 51 1a b6 1e 61 91 b4 85 b2  .A...%.Q...a....
+  0050  65 e2 ed 09 b2 9d 2a 88 62 dd f2 a8 79 a5 85 2a  e.....*.b...y..*
+  ... (1914 more bytes)
+
+#042 conn 3 server->client 203 bytes: DATA session_id=<16 bytes> sender='alice' receiver='carol' group_id='study' counter=1 nonce=<12 bytes> ciphertext_tag=<76 bytes>
+  0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
+  0010  69 6f 6e 5f 69 64 50 76 8b 32 b9 69 9c c9 7e bf  ion_idPv.2.i..~.
+  0020  16 07 f2 93 02 83 d8 66 73 65 6e 64 65 72 65 61  .......fsenderea
+  0030  6c 69 63 65 68 72 65 63 65 69 76 65 72 65 63 61  licehreceivereca
+  0040  72 6f 6c 68 67 72 6f 75 70 5f 69 64 65 73 74 75  rolhgroup_idestu
+  0050  64 79 67 63 6f 75 6e 74 65 72 01 65 6e 6f 6e 63  dygcounter.enonc
+  ... (107 more bytes)
+

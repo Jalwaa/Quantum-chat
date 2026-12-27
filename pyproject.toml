@@ -28,3 +28,6 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+markers = [
+    "attack(id, attack, defence): Phase 6 attack scenario, reported by bench/security_validation.py",
+]
