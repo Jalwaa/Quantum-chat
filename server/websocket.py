@@ -15,7 +15,7 @@ from protocol.errors import (
     FramingError,
     ProtocolError,
 )
-from protocol.messages import build_auth_challenge, build_error, decode_frame, encode_frame
+from protocol.messages import build_auth_challenge, build_auth_ok, build_error, decode_frame, encode_frame
 from server.authentication import authenticate_client_sync
 from server.forwarder import FORWARDABLE_MESSAGE_TYPES
 from server.key_directory import fetch_bundle_sync, fetch_identity_sync, register_user_sync
@@ -143,6 +143,11 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         await stale_ws.close(code=1000)
                     except Exception:
                         pass
+                auth_ok_frame = encode_frame(
+                    build_auth_ok(authenticated_user_id),
+                    max_frame_size=config.max_frame_size,
+                )
+                await websocket.send_bytes(auth_ok_frame)
                 logger.info("User authenticated: user_id=%r", authenticated_user_id)
                 continue
 

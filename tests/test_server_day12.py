@@ -83,6 +83,8 @@ def _ws_register_and_auth(
     ws.send_bytes(encode_frame(build_register(user_id, user_id, dsa_pk, prekeys)))
     auth_sig = sig.sign(dsa_sk, challenge["nonce"] + AUTH_DOMAIN_SEPARATOR)
     ws.send_bytes(encode_frame(build_auth_response(user_id, auth_sig)))
+    auth_ok = decode_frame(ws.receive_bytes())
+    assert auth_ok == {"type": "AUTH_OK", "user_id": user_id}
     return ws
 
 

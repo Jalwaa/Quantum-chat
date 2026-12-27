@@ -23,6 +23,7 @@ MESSAGE_TYPES: frozenset[str] = frozenset(
     {
         "AUTH_CHALLENGE",
         "AUTH_RESPONSE",
+        "AUTH_OK",
         "REGISTER",
         "FETCH_BUNDLE",
         "BUNDLE",
@@ -127,6 +128,13 @@ def validate_message(msg: Any) -> dict[str, Any]:
             "type": msg_type,
             "user_id": _require_non_empty_str(msg, "user_id"),
             "signature": _require_bytes(msg, "signature", min_len=1),
+        }
+
+    if msg_type == "AUTH_OK":
+        _check_exact_keys(msg, {"type", "user_id"}, msg_type)
+        return {
+            "type": msg_type,
+            "user_id": _require_non_empty_str(msg, "user_id"),
         }
 
     if msg_type == "REGISTER":
@@ -321,6 +329,10 @@ def build_auth_challenge(nonce: bytes) -> dict[str, Any]:
 
 def build_auth_response(user_id: str, signature: bytes) -> dict[str, Any]:
     return validate_message({"type": "AUTH_RESPONSE", "user_id": user_id, "signature": signature})
+
+
+def build_auth_ok(user_id: str) -> dict[str, Any]:
+    return validate_message({"type": "AUTH_OK", "user_id": user_id})
 
 
 def build_register(

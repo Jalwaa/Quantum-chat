@@ -79,11 +79,9 @@ def _register_and_auth(ws, app, user_id: str, display_name: str, vk: bytes, sk: 
     ws.send_bytes(encode_frame(build_register(user_id, display_name, vk, prekeys)))
     auth_sig = sig.sign(sk, challenge["nonce"] + AUTH_DOMAIN_SEPARATOR)
     ws.send_bytes(encode_frame(build_auth_response(user_id, auth_sig)))
-    for _ in range(100):
-        if app.state.connection_manager.is_online(user_id):
-            return
-        time.sleep(0.01)
-    raise AssertionError(f"User {user_id} did not become online in time.")
+    auth_ok = decode_frame(ws.receive_bytes())
+    assert auth_ok == {"type": "AUTH_OK", "user_id": user_id}
+    assert app.state.connection_manager.is_online(user_id)
 
 
 def test_fetch_identity_framing_and_validation() -> None:

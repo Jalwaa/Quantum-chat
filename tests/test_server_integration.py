@@ -96,14 +96,10 @@ def test_full_end_to_end_messaging_milestone_m1(integration_app) -> None:
             ws_alice.send_bytes(encode_frame(build_auth_response("alice", sig_alice)))
             ws_bob.send_bytes(encode_frame(build_auth_response("bob", sig_bob)))
 
-            # Ensure server has finished processing both registrations and authentications
-            for _ in range(100):
-                if (
-                    integration_app.state.connection_manager.is_online("alice")
-                    and integration_app.state.connection_manager.is_online("bob")
-                ):
-                    break
-                time.sleep(0.01)
+            assert decode_frame(ws_alice.receive_bytes()) == {"type": "AUTH_OK", "user_id": "alice"}
+            assert decode_frame(ws_bob.receive_bytes()) == {"type": "AUTH_OK", "user_id": "bob"}
+            assert integration_app.state.connection_manager.is_online("alice")
+            assert integration_app.state.connection_manager.is_online("bob")
 
             # Step 3: Alice fetches Bob's one-time key bundle
             ws_alice.send_bytes(encode_frame(build_fetch_bundle("bob")))

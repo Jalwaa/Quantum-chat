@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect
 
 from crypto.signatures.mldsa import MLDSA65
-from protocol.errors import ERR_AUTH_FAILED, ERR_FRAME_TOO_LARGE, ERR_MALFORMED_FRAME
-from protocol.messages import build_auth_response, decode_frame, encode_frame
+from protocol.errors import ERR_AUTH_FAILED, ERR_FRAME_TOO_LARGE, ERR_MALFORMED_FRAME, FramingError
+from protocol.messages import build_auth_ok, build_auth_response, decode_frame, encode_frame, validate_message
 from server.config import AUTH_DOMAIN_SEPARATOR, ServerConfig
 from server.main import create_app
 from server.models import User
@@ -63,13 +63,20 @@ def test_valid_authentication_succeeds_and_disconnect_removes_session(server_app
             signature = sig.sign(alice_sk, nonce + AUTH_DOMAIN_SEPARATOR)
             ws.send_bytes(encode_frame(build_auth_response("alice", signature)))
 
-            # Trigger a round-trip check to ensure auth processing completed.
-            ws.send_bytes(encode_frame({"type": "ERROR", "code": "PING", "message": "ok"}))
-            reply = decode_frame(ws.receive_bytes())
-            assert reply["type"] == "ERROR"
+            auth_ok = decode_frame(ws.receive_bytes())
+            assert auth_ok == {"type": "AUTH_OK", "user_id": "alice"}
             assert server_app.state.connection_manager.is_online("alice")
 
         assert not server_app.state.connection_manager.is_online("alice")
+
+
+def test_auth_ok_framing_and_validation() -> None:
+    msg = build_auth_ok("alice")
+    assert decode_frame(encode_frame(msg)) == msg
+    with pytest.raises(FramingError):
+        validate_message({"type": "AUTH_OK"})
+    with pytest.raises(FramingError):
+        validate_message({"type": "AUTH_OK", "user_id": "alice", "extra": 1})
 
 
 def test_invalid_mldsa_signature_rejected_and_not_in_online_sessions(server_app) -> None:

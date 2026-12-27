@@ -69,12 +69,9 @@ def _connect_registered_user(
     ws.send_bytes(encode_frame(build_register(user_id, user_id, vk, prekeys)))
     auth_sig = sig.sign(sk, challenge["nonce"] + AUTH_DOMAIN_SEPARATOR)
     ws.send_bytes(encode_frame(build_auth_response(user_id, auth_sig)))
-    deadline = time.monotonic() + timeout
-    while not app.state.connection_manager.is_online(user_id):
-        if time.monotonic() >= deadline:
-            ws.__exit__(None, None, None)
-            raise AssertionError(f"User {user_id!r} did not come online within {timeout}s.")
-        time.sleep(0.01)
+    auth_ok = decode_frame(ws.receive_bytes())
+    assert auth_ok == {"type": "AUTH_OK", "user_id": user_id}
+    assert app.state.connection_manager.is_online(user_id)
     return ws
 
 

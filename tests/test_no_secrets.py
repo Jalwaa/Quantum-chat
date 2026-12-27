@@ -118,13 +118,10 @@ def test_no_secrets_or_plaintext_in_database_or_logs(tmp_path: Path) -> None:
                 ws_a.send_bytes(encode_frame(build_auth_response("alice", auth_sig_a)))
                 ws_b.send_bytes(encode_frame(build_auth_response("bob", auth_sig_b)))
 
-                for _ in range(100):
-                    if (
-                        app.state.connection_manager.is_online("alice")
-                        and app.state.connection_manager.is_online("bob")
-                    ):
-                        break
-                    time.sleep(0.01)
+                assert decode_frame(ws_a.receive_bytes()) == {"type": "AUTH_OK", "user_id": "alice"}
+                assert decode_frame(ws_b.receive_bytes()) == {"type": "AUTH_OK", "user_id": "bob"}
+                assert app.state.connection_manager.is_online("alice")
+                assert app.state.connection_manager.is_online("bob")
 
                 ws_a.send_bytes(encode_frame(build_fetch_bundle("bob")))
                 fetched_bundle = decode_frame(ws_a.receive_bytes())
