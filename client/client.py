@@ -89,6 +89,7 @@ class QuantumChatClient:
         self.sessions: dict[str, Session] = {}
         self.incoming_data: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self.incoming_messages: asyncio.Queue[tuple[str, bytes, str | None]] = asyncio.Queue()
+        self.security_alerts: asyncio.Queue[tuple[str, str, str]] = asyncio.Queue()
         self.message_metrics: list[MessageMetric] = []
         self.rejected_messages: list[tuple[str, int, str]] = []
 
@@ -421,6 +422,7 @@ class QuantumChatClient:
             logger.info("Completed incoming handshake with peer=%r", peer_id)
         except KeyStoreError as exc:
             self.last_incoming_error = exc
+            self.security_alerts.put_nowait((peer_id, exc.code, str(exc)))
             logger.warning(
                 "Incoming handshake rejected for peer=%r code=%s",
                 peer_id,
@@ -527,7 +529,7 @@ class QuantumChatClient:
     async def _dispatch_loop(self) -> None:
         try:
             while not self._closing:
-                msg = await self.transport.recv()
+                msg = await self.transport.recv(timeout=None)
                 msg_type = msg["type"]
 
                 if msg_type == "BUNDLE":
