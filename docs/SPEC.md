@@ -122,6 +122,8 @@ All messages are serialized with `cbor2` and sent over binary WebSocket frames.
 | `REGISTER` | Client → Server | `type`, `user_id`, `display_name`, `dsa_pk`, `prekeys` (list of `{key_id, kem_name, kem_pk, signature}`) | Server verifies every signature; used for initial registration & key replenishment |
 | `FETCH_BUNDLE` | Client → Server | `type`, `target_user_id` | Requests a one-time key bundle for `target_user_id` |
 | `BUNDLE` | Server → Client | `type`, `user_id`, `dsa_pk`, `key_id`, `kem_name`, `kem_pk`, `signature` | Server atomically marks `key_id` as `consumed = True` |
+| `FETCH_IDENTITY` | Client → Server | `type`, `target_user_id` | *(Pending team review)* Requests `target_user_id`'s public signing key without consuming a one-time key; requires auth and is rate-limited |
+| `IDENTITY` | Server → Client | `type`, `user_id`, `display_name`, `dsa_pk` | *(Pending team review)* Returns user's public ML-DSA-65 identity key only |
 | `HANDSHAKE_INIT` | A → Relay → B | `type`, `from`, `to`, `key_id`, `ct`, `timestamp`, `signature` | Forwarded unchanged by relay; `signature` covers canonical INIT fields |
 | `HANDSHAKE_ACK` | B → Relay → A | `type`, `from`, `to`, `session_id`, `nonce`, `confirmation` | `confirmation` is AES-256-GCM encryption of `b"confirm"` |
 | `DATA` | Client ↔ Relay ↔ Client | `type`, `session_id`, `sender`, `receiver`, `group_id`, `counter`, `nonce`, `ciphertext_tag` | Header fields are passed as AAD; `group_id` is `None`/empty for 1:1 |

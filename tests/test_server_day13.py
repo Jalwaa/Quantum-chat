@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -44,7 +45,14 @@ def server_app(tmp_path: Path):
     app.state.engine.dispose()
 
 
-def _connect_registered_user(client: TestClient, user_id: str, sig: MLDSA65, kem: MLKEMProvider):
+def _connect_registered_user(
+    client: TestClient,
+    app,
+    user_id: str,
+    sig: MLDSA65,
+    kem: MLKEMProvider,
+    timeout: float = 5.0,
+):
     vk, sk = sig.keygen()
     bundle, _ = create_bundle(user_id, kem, sig, vk, sk, key_id=f"{user_id}-k0")
     prekeys = [
@@ -61,6 +69,12 @@ def _connect_registered_user(client: TestClient, user_id: str, sig: MLDSA65, kem
     ws.send_bytes(encode_frame(build_register(user_id, user_id, vk, prekeys)))
     auth_sig = sig.sign(sk, challenge["nonce"] + AUTH_DOMAIN_SEPARATOR)
     ws.send_bytes(encode_frame(build_auth_response(user_id, auth_sig)))
+    deadline = time.monotonic() + timeout
+    while not app.state.connection_manager.is_online(user_id):
+        if time.monotonic() >= deadline:
+            ws.__exit__(None, None, None)
+            raise AssertionError(f"User {user_id!r} did not come online within {timeout}s.")
+        time.sleep(0.01)
     return ws
 
 
@@ -69,9 +83,9 @@ def test_handshake_init_ack_and_data_forwarding_and_multiuser_routing(server_app
     kem = MLKEMProvider("ML-KEM-768")
 
     with TestClient(server_app) as client:
-        ws_alice = _connect_registered_user(client, "alice", sig, kem)
-        ws_bob = _connect_registered_user(client, "bob", sig, kem)
-        ws_charlie = _connect_registered_user(client, "charlie", sig, kem)
+        ws_alice = _connect_registered_user(client, server_app, "alice", sig, kem)
+        ws_bob = _connect_registered_user(client, server_app, "bob", sig, kem)
+        ws_charlie = _connect_registered_user(client, server_app, "charlie", sig, kem)
         try:
             # 1. HANDSHAKE_INIT: Alice -> Bob
             init_msg = build_handshake_init(
@@ -133,7 +147,7 @@ def test_recipient_offline_returns_error_without_persistence(server_app) -> None
     kem = MLKEMProvider("ML-KEM-768")
 
     with TestClient(server_app) as client:
-        ws_alice = _connect_registered_user(client, "alice", sig, kem)
+        ws_alice = _connect_registered_user(client, server_app, "alice", sig, kem)
         try:
             data_msg = build_data(
                 session_id=os.urandom(16),
@@ -161,8 +175,8 @@ def test_sender_spoofing_rejected(server_app) -> None:
     kem = MLKEMProvider("ML-KEM-768")
 
     with TestClient(server_app) as client:
-        ws_alice = _connect_registered_user(client, "alice", sig, kem)
-        ws_bob = _connect_registered_user(client, "bob", sig, kem)
+        ws_alice = _connect_registered_user(client, server_app, "alice", sig, kem)
+        ws_bob = _connect_registered_user(client, server_app, "bob", sig, kem)
         try:
             spoofed_data = build_data(
                 session_id=os.urandom(16),
@@ -200,7 +214,7 @@ def test_authenticated_oversized_malformed_and_unsupported_frames_rejected(serve
     kem = MLKEMProvider("ML-KEM-768")
 
     with TestClient(server_app) as client:
-        ws_alice = _connect_registered_user(client, "alice", sig, kem)
+        ws_alice = _connect_registered_user(client, server_app, "alice", sig, kem)
         try:
             # Oversized frame
             ws_alice.send_bytes(b"X" * (server_app.state.config.max_frame_size + 1))

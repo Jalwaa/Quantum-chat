@@ -72,3 +72,13 @@ def fetch_bundle_sync(
     """Execute atomic key fetch & consume inside a short-lived DB session."""
     with session_factory() as db:
         return key_service.fetch_and_consume_bundle(db, target_user_id)
+
+
+def fetch_identity_sync(
+    session_factory: sessionmaker[Session],
+    key_service: KeyService,
+    target_user_id: str,
+) -> dict[str, Any]:
+    """Fetch a user's public identity inside a short-lived DB session."""
+    with session_factory() as db:
+        return key_service.fetch_identity(db, target_user_id)
