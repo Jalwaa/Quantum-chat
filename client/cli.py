@@ -16,7 +16,12 @@ from client.client import QuantumChatClient
 from client.transport import ClientConfig, ClientError
 from crypto.kem.mlkem import MLKEMProvider
 from crypto.signatures.mldsa import MLDSA65
-from protocol.errors import ERR_KEY_PINNING_VIOLATION, KeyStoreError
+from protocol.errors import (
+    ERR_KEY_CONSUMED_OR_MISSING,
+    ERR_KEY_PINNING_VIOLATION,
+    ERR_SESSION_CLOSED,
+    KeyStoreError,
+)
 from protocol.keystore import ClientKeyStore
 from protocol.messages import build_register
 
@@ -76,8 +81,12 @@ class QuantumChatCLI:
                 self.output("No active chat. Use /chat <user> first.")
                 return True
             if not self.client.transport.authenticated:
-                self.output("Not connected. Run /register first or connect on startup.")
-                return True
+                try:
+                    await self.client.reconnect(retries=1)
+                    self.output(f"Reconnected as '{self.client.user_id}'.")
+                except Exception:
+                    self.output("Not connected. Run /reconnect or /register first.")
+                    return True
             try:
                 sent_now = await self.client.send_message(self.active_peer, line.encode("utf-8"))
                 if not sent_now:
@@ -103,15 +112,19 @@ class QuantumChatCLI:
             await self._cmd_register()
             return True
 
+        if cmd == "/reconnect":
+            await self._cmd_reconnect()
+            return True
+
         if cmd == "/chat":
-            if not arg:
+            if not arg or len(arg.encode("utf-8")) > 256:
                 self.output("Usage: /chat <user>")
                 return True
             await self._cmd_chat(arg)
             return True
 
         if cmd == "/fingerprint":
-            if not arg:
+            if not arg or len(arg.encode("utf-8")) > 256:
                 self.output("Usage: /fingerprint <user>")
                 return True
             await self._cmd_fingerprint(arg)
@@ -123,7 +136,7 @@ class QuantumChatCLI:
 
         if cmd == "/help":
             self.output(
-                "Commands: /register | /chat <user> | /fingerprint <user> | /group | /quit"
+                "Commands: /register | /reconnect | /chat <user> | /fingerprint <user> | /group | /quit"
             )
             return True
 
@@ -163,13 +176,24 @@ class QuantumChatCLI:
         except Exception as exc:
             self.output(f"[replenish error] {exc}")
 
+    async def _cmd_reconnect(self) -> None:
+        try:
+            await self.client.reconnect(retries=3)
+            self.output(f"Reconnected as '{self.client.user_id}'.")
+        except Exception as exc:
+            self.output(f"[reconnect error] {exc}")
+
     async def _cmd_chat(self, peer_id: str) -> None:
         if peer_id == self.client.user_id:
             self.output("Cannot start a chat with yourself.")
             return
         if not self.client.transport.authenticated:
-            self.output("Not connected. Run /register first.")
-            return
+            try:
+                await self.client.reconnect(retries=1)
+                self.output(f"Reconnected as '{self.client.user_id}'.")
+            except Exception:
+                self.output("Not connected. Run /reconnect or /register first.")
+                return
 
         if peer_id not in self.client.sessions:
             try:
@@ -177,6 +201,17 @@ class QuantumChatCLI:
             except KeyStoreError as exc:
                 if exc.code == ERR_KEY_PINNING_VIOLATION:
                     self._emit_key_change_warning(peer_id, str(exc))
+                else:
+                    self.output(f"[chat error] {exc}")
+                return
+            except ClientError as exc:
+                if exc.code == ERR_KEY_CONSUMED_OR_MISSING:
+                    self.output(
+                        f"[chat error] '{peer_id}' has no available one-time keys (or is unknown). "
+                        f"Ask '{peer_id}' to reconnect/replenish."
+                    )
+                elif exc.code == "ERR_RECIPIENT_OFFLINE":
+                    self.output(f"[chat error] '{peer_id}' is currently offline.")
                 else:
                     self.output(f"[chat error] {exc}")
                 return
@@ -219,6 +254,10 @@ class QuantumChatCLI:
                 peer_id, code, detail = await self.client.security_alerts.get()
                 if code == ERR_KEY_PINNING_VIOLATION:
                     self._emit_key_change_warning(peer_id, detail)
+                elif code == ERR_SESSION_CLOSED:
+                    self.output("\n[relay] Disconnected from server. Use /reconnect once server is back.")
+                elif code == "ERR_RECIPIENT_OFFLINE":
+                    self.output(f"\n[relay] {detail}")
                 else:
                     self.output(f"\n[ALERT:{code}] ({peer_id}) {detail}")
         except asyncio.CancelledError:
@@ -309,13 +348,18 @@ async def _async_main(argv: list[str] | None = None) -> None:
 
     sig = MLDSA65()
     kem = MLKEMProvider(args.kem)
-    keystore, created = load_or_create_keystore(
-        ks_path,
-        passphrase,
-        args.user,
-        display_name,
-        sig,
-    )
+    try:
+        keystore, created = load_or_create_keystore(
+            ks_path,
+            passphrase,
+            args.user,
+            display_name,
+            sig,
+        )
+    except KeyStoreError as exc:
+        print(f"Keystore error: {exc}")
+        raise SystemExit(1) from exc
+
     client = QuantumChatClient(ClientConfig(url=args.url), keystore, kem=kem, sig=sig)
     cli = QuantumChatCLI(client)
     try:
@@ -323,6 +367,9 @@ async def _async_main(argv: list[str] | None = None) -> None:
             auto_connect=True,
             register_on_connect=bool(args.register or created),
         )
+    except ClientError as exc:
+        print(f"Connection error: {exc}")
+        raise SystemExit(1) from exc
     finally:
         keystore.close()
 

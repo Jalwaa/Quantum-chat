@@ -101,12 +101,12 @@ def test_register_saves_keys_before_upload_and_derives_session(live_relay, tmp_p
 
             alice.transport.connect_and_auth = tracked_connect_and_auth  # type: ignore[method-assign]
 
-            await alice.connect(register=True, prekey_count=3)
-            await bob.connect(register=True, prekey_count=3)
+            await alice.connect(register=True, prekey_count=6)
+            await bob.connect(register=True, prekey_count=6)
 
             assert save_order.index("save") < save_order.index("upload")
-            assert len(alice_store.one_time_keys) == 3
-            assert len(bob_store.one_time_keys) == 3
+            assert len(alice_store.one_time_keys) == 6
+            assert len(bob_store.one_time_keys) == 6
 
             alice_session = await alice.initiate_handshake("bob")
             _wait_until(lambda: "alice" in bob.sessions, timeout=5.0)
@@ -120,12 +120,12 @@ def test_register_saves_keys_before_upload_and_derives_session(live_relay, tmp_p
             assert alice_store.pinned_contacts["bob"] == bob_store.dsa_pk
             assert bob_store.pinned_contacts["alice"] == alice_store.dsa_pk
 
-            # Bob used FETCH_IDENTITY for Alice, so Alice's 3 prekeys remain untouched;
+            # Bob used FETCH_IDENTITY for Alice, so Alice's 6 prekeys remain untouched;
             # Bob consumed 1 prekey and persisted the deletion.
-            assert len(alice_store.one_time_keys) == 3
-            assert len(bob_store.one_time_keys) == 2
+            assert len(alice_store.one_time_keys) == 6
+            assert len(bob_store.one_time_keys) == 5
             reloaded_bob = ClientKeyStore.load(tmp_path / "bob.keystore", "pass-bob")
-            assert len(reloaded_bob.one_time_keys) == 2
+            assert len(reloaded_bob.one_time_keys) == 5
 
     asyncio.run(scenario())
 

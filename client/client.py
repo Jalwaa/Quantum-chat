@@ -36,6 +36,8 @@ DEFAULT_HANDSHAKE_TIMEOUT = 10.0
 DEFAULT_REKEY_MESSAGE_THRESHOLD = 950
 DEFAULT_REKEY_AGE_SECONDS = 3300.0
 DEFAULT_OLD_SESSION_GRACE_SECONDS = 30.0
+DEFAULT_REPLENISH_THRESHOLD = 5
+DEFAULT_UNKNOWN_SESSION_COOLDOWN_SECONDS = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +74,8 @@ class QuantumChatClient:
         rekey_message_threshold: int = DEFAULT_REKEY_MESSAGE_THRESHOLD,
         rekey_age_seconds: float = DEFAULT_REKEY_AGE_SECONDS,
         old_session_grace_seconds: float = DEFAULT_OLD_SESSION_GRACE_SECONDS,
+        replenish_threshold: int = DEFAULT_REPLENISH_THRESHOLD,
+        unknown_session_cooldown_seconds: float = DEFAULT_UNKNOWN_SESSION_COOLDOWN_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.config = config
@@ -83,6 +87,8 @@ class QuantumChatClient:
         self.rekey_message_threshold = rekey_message_threshold
         self.rekey_age_seconds = rekey_age_seconds
         self.old_session_grace_seconds = old_session_grace_seconds
+        self.replenish_threshold = replenish_threshold
+        self.unknown_session_cooldown_seconds = unknown_session_cooldown_seconds
         self._clock = clock
 
         self.transport = RelayClient(config)
@@ -96,6 +102,8 @@ class QuantumChatClient:
         self._old_sessions: dict[bytes, tuple[str, Session, float]] = {}
         self._pending_outbound: dict[str, list[tuple[bytes, str | None]]] = {}
         self._rekey_tasks: dict[str, asyncio.Task[None]] = {}
+        self._unknown_session_rehandshake_at: dict[str, float] = {}
+        self._replenish_task: asyncio.Task[None] | None = None
         self._pending_inits: dict[str, InitiatorState] = {}
         self._handshake_futures: dict[str, asyncio.Future[Session]] = {}
         self._bundle_futures: dict[str, asyncio.Future[dict[str, Any]]] = {}
@@ -153,6 +161,70 @@ class QuantumChatClient:
             self._dispatch_loop(),
             name=f"qc-dispatch-{self.user_id}",
         )
+
+    async def reconnect(self, *, retries: int = 3, base_delay: float = 0.3) -> None:
+        """Reconnect to the relay after a server restart or dropped connection."""
+        if self._dispatch_task is not None:
+            self._dispatch_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._dispatch_task
+            self._dispatch_task = None
+
+        await self.transport.close()
+        self.transport = RelayClient(self.config)
+
+        last_exc: Exception | None = None
+        for attempt in range(max(1, retries)):
+            try:
+                await self.connect(register=False)
+                return
+            except Exception as exc:
+                last_exc = exc
+                if attempt + 1 < retries:
+                    await asyncio.sleep(base_delay * (2**attempt))
+
+        assert last_exc is not None
+        raise last_exc
+
+    async def replenish_prekeys(self, count: int | None = None) -> int:
+        """Generate and save new one-time private keys, then upload public prekeys."""
+        if not self.transport.authenticated:
+            raise ClientError("Cannot replenish keys while disconnected.", code=ERR_SESSION_CLOSED)
+        batch_size = self.initial_prekeys if count is None else count
+        prekeys = self.keystore.generate_one_time_keys(
+            batch_size,
+            self.kem,
+            self.sig,
+            save=True,
+        )
+        reg_msg = build_register(
+            user_id=self.keystore.user_id,
+            display_name=self.keystore.display_name,
+            dsa_pk=self.keystore.dsa_pk,
+            prekeys=prekeys,
+        )
+        await self.transport.send(reg_msg)
+        logger.info("Replenished %d one-time prekeys for user_id=%r", len(prekeys), self.user_id)
+        return len(prekeys)
+
+    def _schedule_replenish(self) -> None:
+        if self._replenish_task is not None and not self._replenish_task.done():
+            return
+        if not self.transport.authenticated:
+            return
+
+        async def _run() -> None:
+            try:
+                await self.replenish_prekeys()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("Automatic prekey replenishment failed: %s", type(exc).__name__)
+            finally:
+                if self._replenish_task is asyncio.current_task():
+                    self._replenish_task = None
+
+        self._replenish_task = self._spawn_bg(_run())
 
     def _wipe_pending_init(self, peer_id: str) -> None:
         state = self._pending_inits.pop(peer_id, None)
@@ -415,6 +487,9 @@ class QuantumChatClient:
             await self.transport.send(ack_msg)
             await self._flush_pending_outbound(peer_id)
 
+            if self.keystore.needs_replenish(self.replenish_threshold):
+                self._schedule_replenish()
+
             # If we yielded a concurrent outbound initiation, unblock caller with winning session.
             fut = self._handshake_futures.pop(peer_id, None)
             if fut is not None and not fut.done():
@@ -494,6 +569,11 @@ class QuantumChatClient:
                 peer_id,
                 counter,
             )
+            now = self._clock()
+            last_attempt = self._unknown_session_rehandshake_at.get(peer_id)
+            if last_attempt is None or (now - last_attempt) >= self.unknown_session_cooldown_seconds:
+                self._unknown_session_rehandshake_at[peer_id] = now
+                self._start_rekey_if_needed(peer_id)
             return
 
         try:
@@ -561,15 +641,20 @@ class QuantumChatClient:
                     if code == "LOW_KEY_WARNING":
                         self._low_key_warning = True
                         logger.warning("Low one-time key pool warning from relay.")
+                        self._schedule_replenish()
                         continue
                     err = ClientError(msg["message"], code=code)
                     logger.warning("Relay error frame: code=%s", code)
+                    if not self._bundle_futures and not self._identity_futures and not self._handshake_futures:
+                        self.security_alerts.put_nowait(("relay", code, msg["message"]))
                     self._fail_all_waiters(err)
                     continue
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             if not self._closing:
+                if isinstance(exc, ClientError) and exc.code == ERR_SESSION_CLOSED:
+                    self.security_alerts.put_nowait(("relay", exc.code, str(exc)))
                 self._fail_all_waiters(exc)
 
     async def close(self) -> None:
