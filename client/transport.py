@@ -27,6 +27,7 @@ from protocol.messages import (
 )
 
 logger = logging.getLogger(__name__)
+_DEFAULT_TIMEOUT = object()
 
 # Matches server/config.py AUTH_DOMAIN_SEPARATOR without importing server/.
 AUTH_DOMAIN_SEPARATOR = b"QuantumChat-auth"
@@ -118,8 +119,9 @@ class RelayClient:
         dsa_sk: bytes,
         *,
         sig: Signature | None = None,
+        initial_register: dict[str, Any] | None = None,
     ) -> None:
-        """Connect to the relay, complete ML-DSA-65 challenge-response, and wait for AUTH_OK."""
+        """Connect to the relay, optionally register, complete ML-DSA-65 auth, and wait for AUTH_OK."""
         if self._ws is not None:
             raise ClientError("Client is already connected.", code=ERR_MALFORMED_FRAME)
         if not user_id:
@@ -148,6 +150,9 @@ class RelayClient:
                     f"Expected AUTH_CHALLENGE, got {challenge['type']}.",
                     code=ERR_AUTH_FAILED,
                 )
+
+            if initial_register is not None:
+                await self._send_protocol_frame(initial_register, timeout=self.config.auth_timeout)
 
             payload = challenge["nonce"] + AUTH_DOMAIN_SEPARATOR
             signature = signer.sign(bytes(dsa_sk), payload)
@@ -234,11 +239,17 @@ class RelayClient:
         except asyncio.TimeoutError as exc:
             raise ClientError("Timed out queueing outbound frame.", code=ERR_SESSION_CLOSED) from exc
 
-    async def recv(self, timeout: float | None = None) -> dict[str, Any]:
-        """Dequeue and return the next validated protocol message from the relay."""
-        wait_time = self.config.io_timeout if timeout is None else timeout
+    async def recv(self, timeout: float | None | object = _DEFAULT_TIMEOUT) -> dict[str, Any]:
+        """Dequeue and return the next validated protocol message from the relay.
+
+        Pass ``timeout=None`` to wait indefinitely until a frame or connection error arrives.
+        """
+        wait_time = self.config.io_timeout if timeout is _DEFAULT_TIMEOUT else timeout
         try:
-            item = await asyncio.wait_for(self.recv_queue.get(), timeout=wait_time)
+            if wait_time is None:
+                item = await self.recv_queue.get()
+            else:
+                item = await asyncio.wait_for(self.recv_queue.get(), timeout=wait_time)
         except asyncio.TimeoutError as exc:
             raise ClientError("Timed out waiting for inbound frame.", code=ERR_SESSION_CLOSED) from exc
         if isinstance(item, BaseException):
