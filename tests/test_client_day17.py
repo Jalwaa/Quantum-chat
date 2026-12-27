@@ -14,7 +14,7 @@ import uvicorn
 from client import ClientConfig, QuantumChatClient
 from crypto.kem.mlkem import MLKEMProvider
 from crypto.signatures.mldsa import MLDSA65
-from protocol.errors import ERR_REPLAY_DETECTED
+from protocol.errors import ERR_AEAD_TAG_FAILED, ERR_REPLAY_DETECTED
 from protocol.keystore import ClientKeyStore
 from server.config import ServerConfig
 from server.main import create_app
@@ -258,5 +258,95 @@ def test_replay_rejected_and_subsequent_message_accepted(live_relay, tmp_path: P
                 peer == "alice" and code == ERR_REPLAY_DETECTED
                 for peer, _, code in bob.rejected_messages
             )
+
+    asyncio.run(scenario())
+
+
+def test_time_based_rekey_with_mock_clock(live_relay, tmp_path: Path) -> None:
+    _, ws_url = live_relay
+    sig = MLDSA65()
+    kem = MLKEMProvider("ML-KEM-768")
+    alice_store = _make_store(tmp_path, "alice", "Alice", sig)
+    bob_store = _make_store(tmp_path, "bob", "Bob", sig)
+    now = [1000.0]
+
+    async def scenario() -> None:
+        cfg = ClientConfig(url=ws_url, connect_timeout=5.0, auth_timeout=5.0, io_timeout=5.0)
+        async with (
+            QuantumChatClient(
+                cfg,
+                alice_store,
+                kem=kem,
+                sig=sig,
+                rekey_age_seconds=3300.0,
+                clock=lambda: now[0],
+            ) as alice,
+            QuantumChatClient(
+                cfg,
+                bob_store,
+                kem=kem,
+                sig=sig,
+                rekey_age_seconds=3300.0,
+                clock=lambda: now[0],
+            ) as bob,
+        ):
+            await alice.connect(register=True, prekey_count=6)
+            await bob.connect(register=True, prekey_count=6)
+            s1 = await alice.initiate_handshake("bob")
+
+            await alice.send_message("bob", b"before-1h")
+            assert (await bob.receive_message(timeout=5.0))[1] == b"before-1h"
+
+            # Advance mock clock by 1 hour (3600s >= 3300s soft / 3600s hard).
+            now[0] += 3600.0
+            sent_now = await alice.send_message("bob", b"after-1h")
+            assert sent_now is False
+
+            sender, pt, _ = await bob.receive_message(timeout=5.0)
+            assert (sender, pt) == ("alice", b"after-1h")
+            assert alice.sessions["bob"].session_id != s1.session_id
+            assert bob.sessions["alice"].session_id == alice.sessions["bob"].session_id
+
+    asyncio.run(scenario())
+
+
+def test_tampered_data_ciphertext_and_header_rejected(live_relay, tmp_path: Path) -> None:
+    _, ws_url = live_relay
+    sig = MLDSA65()
+    kem = MLKEMProvider("ML-KEM-768")
+    alice_store = _make_store(tmp_path, "alice", "Alice", sig)
+    bob_store = _make_store(tmp_path, "bob", "Bob", sig)
+
+    async def scenario() -> None:
+        cfg = ClientConfig(url=ws_url, connect_timeout=5.0, auth_timeout=5.0, io_timeout=5.0)
+        async with (
+            QuantumChatClient(cfg, alice_store, kem=kem, sig=sig) as alice,
+            QuantumChatClient(cfg, bob_store, kem=kem, sig=sig) as bob,
+        ):
+            await alice.connect(register=True, prekey_count=4)
+            await bob.connect(register=True, prekey_count=4)
+            await alice.initiate_handshake("bob")
+
+            await alice.send_message("bob", b"legit-1")
+            assert (await bob.receive_message(timeout=5.0))[1] == b"legit-1"
+            captured = await bob.incoming_data.get()
+
+            # 1. Tamper ciphertext_tag bytes
+            bad_ct = bytearray(captured["ciphertext_tag"])
+            bad_ct[0] ^= 0xFF
+            tampered_ct_msg = dict(captured, counter=2, ciphertext_tag=bytes(bad_ct))
+            await alice.transport.send(tampered_ct_msg)
+
+            # 2. Tamper header (counter / AAD mismatch)
+            tampered_hdr_msg = dict(captured, counter=3)
+            await alice.transport.send(tampered_hdr_msg)
+
+            # 3. Valid subsequent message still succeeds (tampered frames did not advance counter)
+            await alice.send_message("bob", b"legit-2")
+            sender, pt, _ = await bob.receive_message(timeout=5.0)
+            assert (sender, pt) == ("alice", b"legit-2")
+
+            rejected_codes = [code for peer, _, code in bob.rejected_messages if peer == "alice"]
+            assert rejected_codes.count(ERR_AEAD_TAG_FAILED) >= 2
 
     asyncio.run(scenario())

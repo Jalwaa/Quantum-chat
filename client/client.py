@@ -93,7 +93,9 @@ class QuantumChatClient:
 
         self.transport = RelayClient(config)
         self.sessions: dict[str, Session] = {}
-        self.incoming_data: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self.incoming_data: asyncio.Queue[dict[str, Any]] = asyncio.Queue(
+            maxsize=config.queue_maxsize
+        )
         self.incoming_messages: asyncio.Queue[tuple[str, bytes, str | None]] = asyncio.Queue()
         self.security_alerts: asyncio.Queue[tuple[str, str, str]] = asyncio.Queue()
         self.message_metrics: list[MessageMetric] = []
@@ -546,7 +548,10 @@ class QuantumChatClient:
         logger.info("Completed outgoing handshake with peer=%r", peer_id)
 
     async def _handle_incoming_data(self, msg: dict[str, Any]) -> None:
-        await self.incoming_data.put(msg)
+        if self.incoming_data.full():
+            with contextlib.suppress(asyncio.QueueEmpty):
+                self.incoming_data.get_nowait()
+        self.incoming_data.put_nowait(msg)
         self._prune_old_sessions()
 
         peer_id = msg["sender"]

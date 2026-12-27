@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import logging
 import socket
 import threading
 import time
@@ -299,3 +301,71 @@ def test_bad_cli_input_and_wrong_passphrase_handled_cleanly(tmp_path: Path, caps
     assert any("Unknown command" in l for l in lines)
     assert any("No active chat" in l for l in lines)
     assert any("Cannot start a chat with yourself" in l for l in lines)
+
+
+def test_client_logs_contain_no_secrets_or_plaintext_and_incoming_data_bounded(
+    live_relay, tmp_path: Path
+) -> None:
+    _, ws_url, _, _ = live_relay
+    log_path = tmp_path / "client.log"
+    client_logger = logging.getLogger("client")
+    prev_level = client_logger.level
+    handler = logging.FileHandler(log_path, encoding="utf-8")
+    handler.setLevel(logging.DEBUG)
+    client_logger.setLevel(logging.DEBUG)
+    client_logger.addHandler(handler)
+
+    sig = MLDSA65()
+    kem = MLKEMProvider("ML-KEM-768")
+    alice_store = _make_store(tmp_path, "alice", "Alice", sig)
+    bob_store = _make_store(tmp_path, "bob", "Bob", sig)
+    pt1 = b"CLIENT_SECRET_PLAINTEXT_ALPHA_999"
+    pt2 = b"CLIENT_SECRET_PLAINTEXT_BETA_888"
+
+    tracked_secrets: list[bytes] = [
+        bytes(alice_store.dsa_sk),
+        bytes(bob_store.dsa_sk),
+        pt1,
+        pt2,
+    ]
+
+    try:
+        async def scenario() -> None:
+            cfg = ClientConfig(
+                url=ws_url,
+                connect_timeout=5.0,
+                auth_timeout=5.0,
+                io_timeout=5.0,
+                queue_maxsize=3,
+            )
+            async with (
+                QuantumChatClient(cfg, alice_store, kem=kem, sig=sig) as alice,
+                QuantumChatClient(cfg, bob_store, kem=kem, sig=sig) as bob,
+            ):
+                await alice.connect(register=True, prekey_count=6)
+                await bob.connect(register=True, prekey_count=6)
+                tracked_secrets.extend(bytes(pk.kem_sk) for pk in bob_store.one_time_keys.values())
+
+                s_a = await alice.initiate_handshake("bob")
+                tracked_secrets.extend([bytes(s_a._send_key), bytes(s_a._recv_key)])
+
+                for _ in range(5):
+                    await alice.send_message("bob", pt1)
+                    assert (await bob.receive_message(timeout=5.0))[1] == pt1
+                await bob.send_message("alice", pt2)
+                assert (await alice.receive_message(timeout=5.0))[1] == pt2
+
+                # incoming_data stays bounded at queue_maxsize=3
+                assert bob.incoming_data.qsize() == 3
+
+        asyncio.run(scenario())
+    finally:
+        handler.flush()
+        handler.close()
+        client_logger.removeHandler(handler)
+        client_logger.setLevel(prev_level)
+
+    log_bytes = log_path.read_bytes()
+    for secret in tracked_secrets:
+        for enc_bytes in (secret, secret.hex().encode("ascii"), base64.b64encode(secret)):
+            assert enc_bytes not in log_bytes
