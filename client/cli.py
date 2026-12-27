@@ -12,7 +12,7 @@ from typing import Callable
 from prompt_toolkit import PromptSession
 from prompt_toolkit.patch_stdout import patch_stdout
 
-from client.client import QuantumChatClient
+from client.client import GroupEvent, QuantumChatClient
 from client.transport import ClientConfig, ClientError
 from crypto.kem.mlkem import MLKEMProvider
 from crypto.signatures.mldsa import MLDSA65
@@ -21,6 +21,7 @@ from protocol.errors import (
     ERR_KEY_PINNING_VIOLATION,
     ERR_SESSION_CLOSED,
     KeyStoreError,
+    ProtocolError,
 )
 from protocol.keystore import ClientKeyStore
 from protocol.messages import MAX_ID_LENGTH, build_register
@@ -73,6 +74,7 @@ class QuantumChatCLI:
         self.client = client
         self.output = output_fn
         self.active_peer: str | None = None
+        self.active_group: str | None = None
         self.running: bool = False
 
     def _emit_key_change_warning(self, peer_id: str, detail: str) -> None:
@@ -88,9 +90,13 @@ class QuantumChatCLI:
         if not line:
             return True
 
+        if not line.startswith("/") and self.active_group is not None:
+            await self._send_to_active_group(line)
+            return True
+
         if not line.startswith("/"):
             if self.active_peer is None:
-                self.output("No active chat. Use /chat <user> first.")
+                self.output("No active chat. Use /chat <user> or /group open <group> first.")
                 return True
             if not self.client.transport.authenticated:
                 try:
@@ -146,12 +152,13 @@ class QuantumChatCLI:
             return True
 
         if cmd == "/group":
-            self.output("Group chat (/group) is planned for Phase 5 and not yet implemented.")
+            await self._cmd_group(arg)
             return True
 
         if cmd == "/help":
             self.output(
-                "Commands: /register | /reconnect | /chat <user> | /fingerprint <user> | /group | /quit"
+                "Commands: /register | /reconnect | /chat <user> | /fingerprint <user> | "
+                "/group create|add|remove|open|list|members ... | /quit"
             )
             return True
 
@@ -235,7 +242,96 @@ class QuantumChatCLI:
                 return
 
         self.active_peer = peer_id
+        self.active_group = None
         self.output(f"Active chat set to '{peer_id}'. Type a message to send.")
+
+    async def _cmd_group(self, arg: str) -> None:
+        usage = (
+            "Usage: /group create <group> <user> [user ...] | /group add <group> <user> | "
+            "/group remove <group> <user> | /group open <group> | /group members <group> | /group list"
+        )
+        parts = arg.split()
+        if not parts:
+            self.output(usage)
+            return
+        sub, rest = parts[0].lower(), parts[1:]
+
+        if sub == "list":
+            if not self.client.groups:
+                self.output("You are not in any groups.")
+            for gid, state in sorted(self.client.groups.items()):
+                role = "admin" if state.admin_id == self.client.user_id else f"admin: {state.admin_id}"
+                self.output(f"  {gid} ({len(state.members)} members, epoch {state.epoch}, {role})")
+            return
+
+        if not rest or not all(is_valid_user_arg(p) for p in rest):
+            self.output(usage)
+            return
+        group_id = rest[0]
+
+        if sub == "members":
+            state = self.client.groups.get(group_id)
+            if state is None:
+                self.output(f"[group error] Unknown group '{group_id}'.")
+                return
+            self.output(
+                f"'{group_id}' (epoch {state.epoch}, admin {state.admin_id}): "
+                + ", ".join(sorted(state.members))
+            )
+            return
+
+        if sub == "open":
+            if group_id not in self.client.groups:
+                self.output(f"[group error] Unknown group '{group_id}'. Use /group list.")
+                return
+            self.active_group = group_id
+            self.active_peer = None
+            self.output(f"Active group set to '{group_id}'. Type a message to send to all members.")
+            return
+
+        try:
+            if sub == "create" and len(rest) >= 2:
+                state = await self.client.create_group(group_id, rest[1:])
+                self.active_group, self.active_peer = group_id, None
+                self.output(
+                    f"Created group '{group_id}' with {', '.join(sorted(state.members))}. "
+                    "Type a message to send to the group."
+                )
+            elif sub == "add" and len(rest) == 2:
+                await self.client.add_group_member(group_id, rest[1])
+            elif sub == "remove" and len(rest) == 2:
+                await self.client.remove_group_member(group_id, rest[1])
+            else:
+                self.output(usage)
+        except (ProtocolError, ClientError) as exc:
+            self.output(f"[group error] {exc}")
+
+    async def _send_to_active_group(self, line: str) -> None:
+        group_id = self.active_group
+        assert group_id is not None
+        if group_id not in self.client.groups:
+            self.output(f"[group] You are no longer in '{group_id}'.")
+            self.active_group = None
+            return
+        try:
+            report = await self.client.send_group_message(group_id, line.encode("utf-8"))
+        except (ProtocolError, ClientError) as exc:
+            self.output(f"[group error] {exc}")
+            return
+        if report.queued:
+            self.output(f"[queued for {', '.join(report.queued)} while handshakes complete]")
+        if report.failed:
+            self.output(f"[group] could not send to {', '.join(sorted(report.failed))}")
+
+    def _format_group_event(self, event: GroupEvent) -> str:
+        members = ", ".join(event.members)
+        if event.op_type == "GROUP_CREATE":
+            return f"[group] {event.admin_id} created '{event.group_id}' with {members}."
+        if event.op_type == "GROUP_ADD":
+            return f"[group] {event.admin_id} added {event.member_id} to '{event.group_id}' (epoch {event.epoch})."
+        if not event.local_is_member:
+            return f"[group] {event.admin_id} removed you from '{event.group_id}'."
+        return f"[group] {event.admin_id} removed {event.member_id} from '{event.group_id}' (epoch {event.epoch})."
 
     async def _cmd_fingerprint(self, peer_id: str) -> None:
         peer_pk = self.client.keystore.pinned_contacts.get(peer_id)
@@ -257,9 +353,22 @@ class QuantumChatCLI:
     async def _incoming_loop(self) -> None:
         try:
             while self.running:
-                peer_id, plaintext, _group_id = await self.client.incoming_messages.get()
+                peer_id, plaintext, group_id = await self.client.incoming_messages.get()
                 text = plaintext.decode("utf-8", errors="replace")
-                self.output(f"[{peer_id}] {text}")
+                if group_id is None:
+                    self.output(f"[{peer_id}] {text}")
+                else:
+                    self.output(f"[{group_id}] {peer_id}: {text}")
+        except asyncio.CancelledError:
+            raise
+
+    async def _group_events_loop(self) -> None:
+        try:
+            while self.running:
+                event = await self.client.group_events.get()
+                if not event.local_is_member and self.active_group == event.group_id:
+                    self.active_group = None
+                self.output(self._format_group_event(event))
         except asyncio.CancelledError:
             raise
 
@@ -296,14 +405,16 @@ class QuantumChatCLI:
         session: PromptSession[str] = PromptSession()
         incoming_task = asyncio.create_task(self._incoming_loop(), name="qc-cli-incoming")
         alerts_task = asyncio.create_task(self._alerts_loop(), name="qc-cli-alerts")
+        group_task = asyncio.create_task(self._group_events_loop(), name="qc-cli-groups")
         try:
             with patch_stdout(raw=True):
                 while self.running:
-                    prompt_label = (
-                        f"{self.client.user_id}->{self.active_peer}> "
-                        if self.active_peer
-                        else f"{self.client.user_id}> "
-                    )
+                    if self.active_group:
+                        prompt_label = f"{self.client.user_id}#{self.active_group}> "
+                    elif self.active_peer:
+                        prompt_label = f"{self.client.user_id}->{self.active_peer}> "
+                    else:
+                        prompt_label = f"{self.client.user_id}> "
                     try:
                         line = await session.prompt_async(prompt_label)
                     except (EOFError, KeyboardInterrupt):
@@ -312,9 +423,9 @@ class QuantumChatCLI:
                         break
         finally:
             self.running = False
-            for task in (incoming_task, alerts_task):
+            for task in (incoming_task, alerts_task, group_task):
                 task.cancel()
-            await asyncio.gather(incoming_task, alerts_task, return_exceptions=True)
+            await asyncio.gather(incoming_task, alerts_task, group_task, return_exceptions=True)
             await self.client.close()
 
 

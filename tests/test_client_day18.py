@@ -94,9 +94,9 @@ def test_cli_commands_register_chat_fingerprint_group_and_quit(live_relay, tmp_p
             assert alice.transport.authenticated
             assert bob.transport.authenticated
 
-            # /group stub
+            # /group create without members shows usage (group chat is tested in test_group_chat.py)
             assert await cli_a.handle_line("/group create test") is True
-            assert any("Phase 5" in line for line in alice_lines)
+            assert any(line.startswith("Usage: /group") for line in alice_lines)
 
             # /chat bob and send message
             assert await cli_a.handle_line("/chat bob") is True

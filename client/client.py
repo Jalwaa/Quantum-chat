@@ -13,16 +13,30 @@ from client.transport import ClientConfig, ClientError, RelayClient
 from crypto.kem.mlkem import MLKEMProvider
 from crypto.signatures.mldsa import MLDSA65
 from protocol.errors import (
+    ERR_INVALID_SIGNATURE,
     ERR_SESSION_CLOSED,
+    ERR_UNAUTHORIZED_GROUP_OP,
     KeyStoreError,
     ReplayError,
     SessionError,
+)
+from protocol.group import (
+    ERR_UNKNOWN_GROUP,
+    GROUP_OP_TYPES,
+    GroupError,
+    GroupState,
+    apply_group_op,
+    check_group_op_structure,
+    sign_group_op,
+    verify_group_op,
 )
 from protocol.handshake import InitiatorState, finish, initiate, respond
 from protocol.keystore import ClientKeyStore
 from protocol.messages import (
     build_fetch_bundle,
     build_fetch_identity,
+    build_group_change,
+    build_group_create,
     build_register,
     encode_frame,
 )
@@ -38,6 +52,11 @@ DEFAULT_REKEY_AGE_SECONDS = 3300.0
 DEFAULT_OLD_SESSION_GRACE_SECONDS = 30.0
 DEFAULT_REPLENISH_THRESHOLD = 5
 DEFAULT_UNKNOWN_SESSION_COOLDOWN_SECONDS = 5.0
+# Group DATA can arrive just before the GROUP_* operation that introduces the group is
+# verified (e.g. while the admin's identity key is being fetched). Such already-decrypted
+# messages wait in a small bounded buffer until the group is known.
+MAX_PENDING_GROUP_MESSAGES = 100
+MAX_PENDING_GROUPS = 32
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +69,39 @@ class MessageMetric:
     counter: int
     wire_bytes: int
     timestamp: float
+    group_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GroupEvent:
+    """A verified membership change, for display by the CLI."""
+
+    op_type: str
+    group_id: str
+    admin_id: str
+    epoch: int
+    member_id: str | None
+    members: tuple[str, ...]
+    local_is_member: bool
+
+
+@dataclass(frozen=True, slots=True)
+class GroupSendReport:
+    """Result of one pairwise fan-out (Experiment E metrics; no plaintext stored).
+
+    ``wire_bytes`` covers packets sent immediately on existing sessions. Packets queued
+    behind a handshake are sent once it completes and are not included, so benchmarks
+    should establish pairwise sessions before timing.
+    """
+
+    group_id: str
+    epoch: int
+    recipients: tuple[str, ...]
+    sent_now: tuple[str, ...]
+    queued: tuple[str, ...]
+    failed: dict[str, str]
+    wire_bytes: int
+    elapsed_seconds: float
 
 
 class QuantumChatClient:
@@ -110,6 +162,13 @@ class QuantumChatClient:
         self._handshake_futures: dict[str, asyncio.Future[Session]] = {}
         self._bundle_futures: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._identity_futures: dict[str, asyncio.Future[dict[str, Any]]] = {}
+
+        # Group chat state (in memory only, like sessions).
+        self.groups: dict[str, GroupState] = {}
+        self.group_events: asyncio.Queue[GroupEvent] = asyncio.Queue()
+        self.rejected_group_ops: list[tuple[str, int, str]] = []
+        self._group_op_futures: dict[tuple[str, int], asyncio.Future[GroupState]] = {}
+        self._pending_group_messages: dict[str, list[tuple[str, int, bytes]]] = {}
 
         self._dispatch_task: asyncio.Task[None] | None = None
         self._bg_tasks: set[asyncio.Task[None]] = set()
@@ -275,6 +334,7 @@ class QuantumChatClient:
                 counter=int(data_msg["counter"]),
                 wire_bytes=wire_bytes,
                 timestamp=time.time(),
+                group_id=data_msg.get("group_id"),
             )
         )
 
@@ -379,12 +439,24 @@ class QuantumChatClient:
 
     async def fetch_identity(self, peer_id: str, timeout: float | None = None) -> dict[str, Any]:
         """Request and return ``peer_id``'s public signing key without consuming a prekey."""
+        wait_time = self.config.io_timeout if timeout is None else timeout
+        in_flight = self._identity_futures.get(peer_id)
+        if in_flight is not None and not in_flight.done():
+            # Share the outstanding request (e.g. a group op and an incoming handshake from
+            # the same peer). Replacing it would leave the first caller waiting forever.
+            try:
+                return await asyncio.wait_for(asyncio.shield(in_flight), timeout=wait_time)
+            except asyncio.TimeoutError as exc:
+                raise ClientError(
+                    f"Timed out fetching identity for {peer_id!r}.",
+                    code=ERR_SESSION_CLOSED,
+                ) from exc
+
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[dict[str, Any]] = loop.create_future()
         self._identity_futures[peer_id] = fut
         try:
             await self.transport.send(build_fetch_identity(peer_id))
-            wait_time = self.config.io_timeout if timeout is None else timeout
             return await asyncio.wait_for(fut, timeout=wait_time)
         except asyncio.TimeoutError as exc:
             raise ClientError(
@@ -595,16 +667,270 @@ class QuantumChatClient:
 
         wire_bytes = len(encode_frame(msg, max_frame_size=self.config.max_frame_size))
         self._record_metric("recv", peer_id, msg, wire_bytes)
-        await self.incoming_messages.put((peer_id, plaintext, msg["group_id"]))
+        if msg["group_id"] is None:
+            await self.incoming_messages.put((peer_id, plaintext, None))
+        else:
+            self._deliver_group_message(peer_id, counter, plaintext, msg["group_id"])
 
         if target_session is active and self._should_soft_rekey(active):
             self._start_rekey_if_needed(peer_id)
+
+    # ------------------------------------------------------------------
+    # Group chat (Phase 5): admin-signed membership + pairwise fan-out
+    # ------------------------------------------------------------------
+
+    async def create_group(
+        self,
+        group_id: str,
+        members: list[str] | set[str] | tuple[str, ...],
+        *,
+        timeout: float | None = None,
+    ) -> GroupState:
+        """Create ``group_id`` with this user as admin; returns once the relay confirms."""
+        if group_id in self.groups:
+            raise GroupError(f"Group '{group_id}' already exists locally.")
+        member_list = sorted(set(members) | {self.user_id})
+        unsigned = {
+            "type": "GROUP_CREATE",
+            "group_id": group_id,
+            "epoch": 0,
+            "admin_id": self.user_id,
+            "members": member_list,
+        }
+        check_group_op_structure(unsigned)
+        signature = sign_group_op(unsigned, bytes(self.keystore.dsa_sk), self.sig)
+        msg = build_group_create(group_id, self.user_id, member_list, signature)
+        return await self._submit_group_op(msg, timeout=timeout)
+
+    async def add_group_member(
+        self, group_id: str, member_id: str, *, timeout: float | None = None
+    ) -> GroupState:
+        """Admin only: add ``member_id`` to ``group_id`` (epoch + 1)."""
+        state = self._require_admin_group(group_id)
+        return await self._change_group(state, "GROUP_ADD", member_id, state.members | {member_id}, timeout)
+
+    async def remove_group_member(
+        self, group_id: str, member_id: str, *, timeout: float | None = None
+    ) -> GroupState:
+        """Admin only: remove ``member_id`` from ``group_id`` (epoch + 1).
+
+        After removal nobody fans out to the removed member any more, and the relay refuses
+        to route group traffic to them, so they cannot read new group messages.
+        """
+        state = self._require_admin_group(group_id)
+        return await self._change_group(state, "GROUP_REMOVE", member_id, state.members - {member_id}, timeout)
+
+    async def send_group_message(self, group_id: str, plaintext: bytes) -> GroupSendReport:
+        """Pairwise fan-out: encrypt ``plaintext`` separately for every other member.
+
+        Each copy travels over that member's own end-to-end session with ``group_id``
+        bound into the AES-GCM associated data (N-1 packets for N members).
+        """
+        state = self.groups.get(group_id)
+        if state is None:
+            raise GroupError(f"Unknown group '{group_id}'.", code=ERR_UNKNOWN_GROUP)
+
+        recipients = state.others(self.user_id)
+        sent_now: list[str] = []
+        queued: list[str] = []
+        failed: dict[str, str] = {}
+        metrics_start = len(self.message_metrics)
+        started = time.perf_counter()
+        for peer_id in recipients:
+            try:
+                if await self.send_message(peer_id, plaintext, group_id=group_id):
+                    sent_now.append(peer_id)
+                else:
+                    queued.append(peer_id)
+            except Exception as exc:
+                failed[peer_id] = getattr(exc, "code", type(exc).__name__)
+        elapsed = time.perf_counter() - started
+
+        wire_bytes = sum(
+            m.wire_bytes
+            for m in self.message_metrics[metrics_start:]
+            if m.direction == "sent" and m.group_id == group_id
+        )
+        return GroupSendReport(
+            group_id=group_id,
+            epoch=state.epoch,
+            recipients=tuple(recipients),
+            sent_now=tuple(sent_now),
+            queued=tuple(queued),
+            failed=failed,
+            wire_bytes=wire_bytes,
+            elapsed_seconds=elapsed,
+        )
+
+    def _require_admin_group(self, group_id: str) -> GroupState:
+        state = self.groups.get(group_id)
+        if state is None:
+            raise GroupError(f"Unknown group '{group_id}'.", code=ERR_UNKNOWN_GROUP)
+        if state.admin_id != self.user_id:
+            raise GroupError(
+                f"Only the admin ('{state.admin_id}') can change '{group_id}'.",
+                code=ERR_UNAUTHORIZED_GROUP_OP,
+            )
+        return state
+
+    async def _change_group(
+        self,
+        state: GroupState,
+        op_type: str,
+        member_id: str,
+        new_members: frozenset[str],
+        timeout: float | None,
+    ) -> GroupState:
+        unsigned = {
+            "type": op_type,
+            "group_id": state.group_id,
+            "epoch": state.epoch + 1,
+            "admin_id": self.user_id,
+            "member_id": member_id,
+            "members": sorted(new_members),
+        }
+        check_group_op_structure(unsigned)
+        signature = sign_group_op(unsigned, bytes(self.keystore.dsa_sk), self.sig)
+        msg = build_group_change(
+            op_type,
+            state.group_id,
+            state.epoch + 1,
+            self.user_id,
+            member_id,
+            sorted(new_members),
+            signature,
+        )
+        return await self._submit_group_op(msg, timeout=timeout)
+
+    async def _submit_group_op(self, msg: dict[str, Any], *, timeout: float | None) -> GroupState:
+        """Send a signed membership operation and wait for the relay to echo it back."""
+        key = (msg["group_id"], msg["epoch"])
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future[GroupState] = loop.create_future()
+        self._group_op_futures[key] = fut
+        try:
+            await self.transport.send(msg)
+            wait_time = self.config.io_timeout if timeout is None else timeout
+            return await asyncio.wait_for(fut, timeout=wait_time)
+        except asyncio.TimeoutError as exc:
+            raise ClientError(
+                f"Timed out waiting for the relay to confirm {msg['type']} on '{msg['group_id']}'.",
+                code=ERR_SESSION_CLOSED,
+            ) from exc
+        finally:
+            if self._group_op_futures.get(key) is fut:
+                self._group_op_futures.pop(key, None)
+
+    def _on_group_op(self, msg: dict[str, Any]) -> None:
+        """Handle a relayed GROUP_* frame: verify the admin signature, then apply it."""
+        admin_id = msg["admin_id"]
+        if admin_id == self.user_id:
+            admin_pk: bytes | None = bytes(self.keystore.dsa_pk)
+        else:
+            admin_pk = self.keystore.pinned_contacts.get(admin_id)
+        if admin_pk is not None:
+            # Process inline so the group is known before any group DATA queued behind it.
+            self._process_group_op(msg, admin_pk)
+        else:
+            self._spawn_bg(self._fetch_admin_and_process(msg))
+
+    async def _fetch_admin_and_process(self, msg: dict[str, Any]) -> None:
+        admin_id = msg["admin_id"]
+        try:
+            identity = await self.fetch_identity(admin_id)
+            # TOFU: pin the admin's key, or raise if it differs from a pinned key.
+            self.keystore.pin_or_verify_contact(admin_id, identity["dsa_pk"])
+        except KeyStoreError as exc:
+            self.rejected_group_ops.append((msg["group_id"], msg["epoch"], exc.code))
+            self.security_alerts.put_nowait((admin_id, exc.code, str(exc)))
+            return
+        except Exception as exc:
+            self.last_incoming_error = exc
+            self.rejected_group_ops.append(
+                (msg["group_id"], msg["epoch"], getattr(exc, "code", type(exc).__name__))
+            )
+            logger.warning("Could not fetch identity for group admin=%r: %s", admin_id, type(exc).__name__)
+            return
+        self._process_group_op(msg, identity["dsa_pk"])
+
+    def _process_group_op(self, msg: dict[str, Any], admin_pk: bytes) -> None:
+        group_id = msg["group_id"]
+        fut = self._group_op_futures.pop((group_id, msg["epoch"]), None)
+        current = self.groups.get(group_id)
+        try:
+            verify_group_op(msg, admin_pk, self.sig)
+            if current is None and self.user_id not in msg["members"]:
+                # A removal notice (or similar) for a group we never knew: nothing to do.
+                if fut is not None and not fut.done():
+                    fut.set_exception(GroupError(f"Not a member of '{group_id}'."))
+                return
+            new_state = apply_group_op(current, msg)
+        except Exception as exc:
+            code = getattr(exc, "code", type(exc).__name__)
+            self.rejected_group_ops.append((group_id, msg["epoch"], code))
+            logger.warning("Rejected %s for group=%r: %s", msg["type"], group_id, code)
+            if code == ERR_INVALID_SIGNATURE:
+                self.security_alerts.put_nowait(
+                    (msg["admin_id"], code, f"Forged membership change for group '{group_id}' rejected.")
+                )
+            if fut is not None and not fut.done():
+                fut.set_exception(exc)
+            return
+
+        local_is_member = self.user_id in new_state.members
+        if local_is_member:
+            self.groups[group_id] = new_state
+        else:
+            self.groups.pop(group_id, None)
+            self._pending_group_messages.pop(group_id, None)
+
+        self.group_events.put_nowait(
+            GroupEvent(
+                op_type=msg["type"],
+                group_id=group_id,
+                admin_id=new_state.admin_id,
+                epoch=new_state.epoch,
+                member_id=msg.get("member_id"),
+                members=tuple(sorted(new_state.members)),
+                local_is_member=local_is_member,
+            )
+        )
+        if fut is not None and not fut.done():
+            fut.set_result(new_state)
+        if local_is_member:
+            self._flush_pending_group_messages(group_id)
+
+    def _deliver_group_message(self, peer_id: str, counter: int, plaintext: bytes, group_id: str) -> None:
+        """Release an authenticated group message only if its sender is a current member."""
+        state = self.groups.get(group_id)
+        if state is None:
+            pending = self._pending_group_messages
+            if group_id not in pending and len(pending) >= MAX_PENDING_GROUPS:
+                self.rejected_messages.append((peer_id, counter, ERR_UNKNOWN_GROUP))
+                return
+            bucket = pending.setdefault(group_id, [])
+            if len(bucket) >= MAX_PENDING_GROUP_MESSAGES:
+                self.rejected_messages.append((peer_id, counter, ERR_UNKNOWN_GROUP))
+                return
+            bucket.append((peer_id, counter, plaintext))
+            return
+
+        if peer_id not in state.members or self.user_id not in state.members:
+            self.rejected_messages.append((peer_id, counter, ERR_UNAUTHORIZED_GROUP_OP))
+            logger.warning("Rejected group DATA from non-member peer=%r group=%r", peer_id, group_id)
+            return
+        self.incoming_messages.put_nowait((peer_id, plaintext, group_id))
+
+    def _flush_pending_group_messages(self, group_id: str) -> None:
+        for peer_id, counter, plaintext in self._pending_group_messages.pop(group_id, []):
+            self._deliver_group_message(peer_id, counter, plaintext, group_id)
 
     def _fail_all_waiters(self, exc: BaseException) -> None:
         for mapping in (
             self._bundle_futures,
             self._identity_futures,
             self._handshake_futures,
+            self._group_op_futures,
         ):
             for fut in list(mapping.values()):
                 if not fut.done():
@@ -641,6 +967,10 @@ class QuantumChatClient:
                     await self._handle_incoming_data(msg)
                     continue
 
+                if msg_type in GROUP_OP_TYPES:
+                    self._on_group_op(msg)
+                    continue
+
                 if msg_type == "ERROR":
                     code = msg["code"]
                     if code == "LOW_KEY_WARNING":
@@ -650,7 +980,12 @@ class QuantumChatClient:
                         continue
                     err = ClientError(msg["message"], code=code)
                     logger.warning("Relay error frame: code=%s", code)
-                    if not self._bundle_futures and not self._identity_futures and not self._handshake_futures:
+                    if not (
+                        self._bundle_futures
+                        or self._identity_futures
+                        or self._handshake_futures
+                        or self._group_op_futures
+                    ):
                         self.security_alerts.put_nowait(("relay", code, msg["message"]))
                     self._fail_all_waiters(err)
                     continue
@@ -693,5 +1028,7 @@ class QuantumChatClient:
         for session in self.sessions.values():
             session.close()
         self.sessions.clear()
+        self.groups.clear()
+        self._pending_group_messages.clear()
 
         await self.transport.close()

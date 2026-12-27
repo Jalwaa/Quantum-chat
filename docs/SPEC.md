@@ -128,7 +128,9 @@ All messages are serialized with `cbor2` and sent over binary WebSocket frames.
 | `HANDSHAKE_INIT` | A → Relay → B | `type`, `from`, `to`, `key_id`, `ct`, `timestamp`, `signature` | Forwarded unchanged by relay; `signature` covers canonical INIT fields |
 | `HANDSHAKE_ACK` | B → Relay → A | `type`, `from`, `to`, `session_id`, `nonce`, `confirmation` | `confirmation` is AES-256-GCM encryption of `b"confirm"` |
 | `DATA` | Client ↔ Relay ↔ Client | `type`, `session_id`, `sender`, `receiver`, `group_id`, `counter`, `nonce`, `ciphertext_tag` | Header fields are passed as AAD; `group_id` is `None`/empty for 1:1 |
-| `GROUP_CREATE` / `GROUP_ADD` / `GROUP_REMOVE` / `GROUP_DATA` | Client ↔ Relay | `type`, `group_id`, `epoch`, `admin_id` / `member_id`, payload | Admin-only membership changes; epochs increment on join/leave |
+| `GROUP_CREATE` | Admin → Relay → Members | `type`, `group_id`, `epoch` (= 0), `admin_id`, `members`, `signature` | *(Phase 5)* Admin's ML-DSA-65 signature over the canonical op (Section 11.3); relay verifies, stores membership, forwards unchanged to all members (including the admin, as confirmation) |
+| `GROUP_ADD` / `GROUP_REMOVE` | Admin → Relay → Members | `type`, `group_id`, `epoch` (= previous + 1), `admin_id`, `member_id`, `members` (full list *after* the change), `signature` | *(Phase 5)* Admin-only; relay requires epoch + 1 and a member list matching its own view; `GROUP_REMOVE` is also sent to the removed member |
+| `GROUP_DATA` | Client ↔ Relay | `type`, `group_id`, `epoch`, `sender`, `payload` | Reserved for optional sender-key mode (Section 11.2); not enabled — pairwise group messages use `DATA` with `group_id` |
 | `ERROR` | Server → Client / Peer | `type`, `code`, `message` | Structured protocol error response |
 
 ---
@@ -212,6 +214,20 @@ session_id = th[0:16]  # 16 bytes (128 bits)
 - **Phase 1 (Baseline, Required):** Pairwise fan-out over each member's pairwise post-quantum session ($N - 1$ packets), with `group_id` bound in `aad`.
 - **Phase 2 (Optional Optimization):** Sender key `GK` (256-bit random symmetric key) distributed over pairwise sessions; messages encrypted once with `aad = enc(group_id, epoch, sender_id, counter)`. Every join/leave increments `epoch` and rotates `GK`.
 
+### 11.3 Group Membership Operations (Phase 5, implemented)
+
+- **Admin-signed membership.** The admin signs every `GROUP_CREATE` / `GROUP_ADD` / `GROUP_REMOVE` with ML-DSA-65 over:
+  ```text
+  enc("QuantumChat-group-v1", type, group_id, epoch, admin_id, member_id or "", len(members), sorted(members)...)
+  ```
+  The relay verifies the signature before storing anything, and **every client verifies it again** against the admin's TOFU-pinned identity key before trusting the member list. A malicious relay therefore cannot add its own account to a group.
+- **Epochs.** `epoch` is `0` at creation and increases by exactly `1` per add/remove. The relay rejects any other value; clients reject any epoch `<=` the one they hold, so replayed or stale operations are ignored. Each op carries the full member list, so a client that missed an op still converges.
+- **Rules.** The admin is always a member and cannot add/remove themselves; groups have 2–256 members; only the group's admin may change it (`ERR_UNAUTHORIZED_GROUP_OP`).
+- **Pairwise fan-out.** A group message is sent as `N − 1` ordinary `DATA` frames, one per other member, each on that pair's own session with `group_id` in the AAD (Section 11.1). Relabelling a frame for another group or as 1:1 fails the GCM tag.
+- **Routing check.** The relay forwards `DATA` with a `group_id` only if sender and receiver are both current members. Clients additionally drop group messages whose sender is not in their verified member list.
+- **Removal.** After `GROUP_REMOVE`, nobody fans out to the removed member and the relay refuses to route group traffic to or from them, so they cannot read new group messages.
+- **State.** Group state is held in client memory (like sessions). Members must be online to receive a membership change; offline delivery remains out of scope (Section 16).
+
 ---
 
 ## 12. Counter Validation and Replay Protection
@@ -263,7 +279,9 @@ Online WebSocket connections are held in memory only. Messages are never persist
 | `ERR_REPLAY_DETECTED` | `counter <= last_accepted_counter` | Reject `DATA` frame |
 | `ERR_AEAD_TAG_FAILED` | AES-256-GCM authentication tag verification fails | Reject frame / abort `HANDSHAKE_ACK` |
 | `ERR_REKEY_REQUIRED` | Session exceeded 1,000 messages or 1 hour | Trigger new handshake before sending |
-| `ERR_UNAUTHORIZED_GROUP_OP` | Non-admin attempts `GROUP_ADD` or `GROUP_REMOVE` | Reject operation |
+| `ERR_UNAUTHORIZED_GROUP_OP` | Non-admin attempts `GROUP_ADD` or `GROUP_REMOVE`, or group `DATA` between non-members | Reject operation / drop frame |
+| `ERR_INVALID_GROUP_OP` | *(Phase 5)* Wrong epoch, member list mismatch, unknown member, duplicate group, or broken group rules | Reject operation |
+| `ERR_UNKNOWN_GROUP` | *(Phase 5)* `GROUP_ADD` / `GROUP_REMOVE` for a group that does not exist | Reject operation |
 
 ---
 

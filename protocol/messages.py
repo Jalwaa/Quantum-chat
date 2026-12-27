@@ -13,6 +13,7 @@ from protocol.errors import ERR_FRAME_TOO_LARGE, ERR_MALFORMED_FRAME, FramingErr
 DEFAULT_MAX_FRAME_SIZE = 1024 * 1024
 MAX_ID_LENGTH = 256
 MAX_PREKEYS_PER_REGISTER = 200
+MAX_GROUP_MEMBERS = 256
 MAX_UINT64 = 0xFFFFFFFFFFFFFFFF
 
 SESSION_ID_SIZE = 16
@@ -90,6 +91,22 @@ def _check_exact_keys(obj: dict[str, Any], expected: set[str], context: str) -> 
         raise FramingError(
             f"Invalid keys for {context}: missing={missing}, unexpected={extra}."
         )
+
+
+def _require_member_list(obj: dict[str, Any], context: str) -> list[str]:
+    members = obj.get("members")
+    if not isinstance(members, list) or not members or len(members) > MAX_GROUP_MEMBERS:
+        raise FramingError(
+            f"{context} 'members' must be a non-empty list of at most {MAX_GROUP_MEMBERS} user_ids."
+        )
+    validated: list[str] = []
+    for m in members:
+        if not isinstance(m, str) or not m or len(m.encode("utf-8")) > MAX_ID_LENGTH:
+            raise FramingError("Each group member ID must be a non-empty string.")
+        validated.append(m)
+    if len(set(validated)) != len(validated):
+        raise FramingError(f"{context} 'members' must not contain duplicates.")
+    return validated
 
 
 def _validate_prekey_entry(entry: Any) -> dict[str, Any]:
@@ -240,31 +257,34 @@ def validate_message(msg: Any) -> dict[str, Any]:
         }
 
     if msg_type == "GROUP_CREATE":
-        _check_exact_keys(msg, {"type", "group_id", "epoch", "admin_id", "members"}, msg_type)
-        members = msg.get("members")
-        if not isinstance(members, list) or not members:
-            raise FramingError("GROUP_CREATE 'members' must be a non-empty list of user_ids.")
-        validated_members: list[str] = []
-        for m in members:
-            if not isinstance(m, str) or not m or len(m.encode("utf-8")) > MAX_ID_LENGTH:
-                raise FramingError("Each group member ID must be a non-empty string.")
-            validated_members.append(m)
+        _check_exact_keys(
+            msg, {"type", "group_id", "epoch", "admin_id", "members", "signature"}, msg_type
+        )
         return {
             "type": msg_type,
             "group_id": _require_non_empty_str(msg, "group_id"),
             "epoch": _require_uint64(msg, "epoch", min_value=0),
             "admin_id": _require_non_empty_str(msg, "admin_id"),
-            "members": validated_members,
+            "members": _require_member_list(msg, msg_type),
+            "signature": _require_bytes(msg, "signature", min_len=1),
         }
 
     if msg_type in ("GROUP_ADD", "GROUP_REMOVE"):
-        _check_exact_keys(msg, {"type", "group_id", "epoch", "admin_id", "member_id"}, msg_type)
+        # ``members`` is the complete member list *after* the change, so every recipient
+        # (including a newly added member) receives a full, admin-signed snapshot.
+        _check_exact_keys(
+            msg,
+            {"type", "group_id", "epoch", "admin_id", "member_id", "members", "signature"},
+            msg_type,
+        )
         return {
             "type": msg_type,
             "group_id": _require_non_empty_str(msg, "group_id"),
             "epoch": _require_uint64(msg, "epoch", min_value=0),
             "admin_id": _require_non_empty_str(msg, "admin_id"),
             "member_id": _require_non_empty_str(msg, "member_id"),
+            "members": _require_member_list(msg, msg_type),
+            "signature": _require_bytes(msg, "signature", min_len=1),
         }
 
     if msg_type == "GROUP_DATA":
@@ -451,6 +471,50 @@ def build_data(
             "counter": counter,
             "nonce": nonce,
             "ciphertext_tag": ciphertext_tag,
+        }
+    )
+
+
+def build_group_create(
+    group_id: str,
+    admin_id: str,
+    members: list[str],
+    signature: bytes,
+    epoch: int = 0,
+) -> dict[str, Any]:
+    return validate_message(
+        {
+            "type": "GROUP_CREATE",
+            "group_id": group_id,
+            "epoch": epoch,
+            "admin_id": admin_id,
+            "members": sorted(members),
+            "signature": signature,
+        }
+    )
+
+
+def build_group_change(
+    op_type: str,
+    group_id: str,
+    epoch: int,
+    admin_id: str,
+    member_id: str,
+    members: list[str],
+    signature: bytes,
+) -> dict[str, Any]:
+    """Build a GROUP_ADD or GROUP_REMOVE message carrying the post-change member list."""
+    if op_type not in ("GROUP_ADD", "GROUP_REMOVE"):
+        raise FramingError(f"build_group_change expects GROUP_ADD or GROUP_REMOVE, got {op_type!r}.")
+    return validate_message(
+        {
+            "type": op_type,
+            "group_id": group_id,
+            "epoch": epoch,
+            "admin_id": admin_id,
+            "member_id": member_id,
+            "members": sorted(members),
+            "signature": signature,
         }
     )
 
