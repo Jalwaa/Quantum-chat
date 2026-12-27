@@ -146,7 +146,8 @@ def test_pairwise_fanout_reaches_every_member(live_relay, tmp_path, sig, kem, gr
     asyncio.run(scenario())
 
 
-def test_removed_member_cannot_read_new_messages(live_relay, tmp_path, sig, kem) -> None:
+@pytest.mark.attack("G2", "Removed member tries to read or post to the group", "Fan-out excludes them; relay refuses non-member group DATA")
+def test_removed_member_cannot_read_new_messages(live_relay, tmp_path, sig, kem, record_property) -> None:
     async def scenario() -> None:
         async with _clients(live_relay, tmp_path, ["alice", "bob", "carol"], sig, kem) as c:
             await c["alice"].create_group("proj", ["bob", "carol"])
@@ -177,6 +178,7 @@ def test_removed_member_cannot_read_new_messages(live_relay, tmp_path, sig, kem)
             relay_error = await asyncio.wait_for(c["carol"].security_alerts.get(), timeout=RECV_TIMEOUT)
             assert relay_error[:2] == ("relay", ERR_UNAUTHORIZED_GROUP_OP)
             await _assert_nothing_received(c["alice"])
+            record_property("observed", f"no copy sent to carol; her group DATA -> {ERR_UNAUTHORIZED_GROUP_OP}")
 
     asyncio.run(scenario())
 
