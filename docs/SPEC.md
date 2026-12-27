@@ -119,6 +119,7 @@ All messages are serialized with `cbor2` and sent over binary WebSocket frames.
 |---|---|---|---|
 | `AUTH_CHALLENGE` | Server → Client | `type`, `nonce` | Random login challenge per WebSocket connection |
 | `AUTH_RESPONSE` | Client → Server | `type`, `user_id`, `signature` | ML-DSA-65 signature over `nonce` |
+| `AUTH_OK` | Server → Client | `type`, `user_id` | *(Pending team review)* Sent only after the user is added to `online_sessions` |
 | `REGISTER` | Client → Server | `type`, `user_id`, `display_name`, `dsa_pk`, `prekeys` (list of `{key_id, kem_name, kem_pk, signature}`) | Server verifies every signature; used for initial registration & key replenishment |
 | `FETCH_BUNDLE` | Client → Server | `type`, `target_user_id` | Requests a one-time key bundle for `target_user_id` |
 | `BUNDLE` | Server → Client | `type`, `user_id`, `dsa_pk`, `key_id`, `kem_name`, `kem_pk`, `signature` | Server atomically marks `key_id` as `consumed = True` |
