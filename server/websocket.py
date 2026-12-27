@@ -12,13 +12,17 @@ from protocol.errors import (
     ERR_AUTH_FAILED,
     ERR_FRAME_TOO_LARGE,
     ERR_MALFORMED_FRAME,
+    ERR_UNAUTHORIZED_GROUP_OP,
     FramingError,
     ProtocolError,
 )
+from protocol.group import GROUP_OP_TYPES
 from protocol.messages import build_auth_challenge, build_auth_ok, build_error, decode_frame, encode_frame
 from server.authentication import authenticate_client_sync
 from server.forwarder import FORWARDABLE_MESSAGE_TYPES
 from server.key_directory import fetch_bundle_sync, fetch_identity_sync, register_user_sync
+from server.relay_view import print_relay_view
+from server.services.group_service import apply_group_op_sync, is_group_route_allowed_sync
 
 logger = logging.getLogger(__name__)
 ERR_RATE_LIMITED = "ERR_RATE_LIMITED"
@@ -44,6 +48,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     auth_service = app_state.auth_service
     registration_service = app_state.registration_service
     key_service = app_state.key_service
+    group_service = app_state.group_service
     rate_limiter = app_state.fetch_rate_limiter
     session_factory = app_state.session_factory
 
@@ -242,11 +247,64 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 await websocket.send_bytes(identity_frame)
                 continue
 
+            if msg_type in GROUP_OP_TYPES:
+                try:
+                    recipients = await asyncio.to_thread(
+                        apply_group_op_sync,
+                        session_factory,
+                        group_service,
+                        msg,
+                        authenticated_user_id=authenticated_user_id,
+                    )
+                except ProtocolError as exc:
+                    await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    continue
+                # Forward the admin-signed frame unchanged; each member verifies the
+                # signature itself. The admin receives it too, as the relay's confirmation.
+                # Offline members miss the update (offline delivery is out of scope).
+                for member_id in recipients:
+                    member_ws = manager.get_connection(member_id)
+                    if member_ws is None:
+                        continue
+                    try:
+                        await member_ws.send_bytes(raw_bytes)
+                    except Exception:
+                        await manager.remove_connection(member_id, member_ws)
+                logger.info(
+                    "Group op applied: type=%s group_id=%r epoch=%d",
+                    msg_type,
+                    msg["group_id"],
+                    msg["epoch"],
+                )
+                continue
+
+            if msg_type == "DATA" and msg["group_id"] is not None:
+                # Group traffic is only relayed between current members of that group.
+                allowed = await asyncio.to_thread(
+                    is_group_route_allowed_sync,
+                    session_factory,
+                    group_service,
+                    msg["group_id"],
+                    authenticated_user_id,
+                    msg["receiver"],
+                )
+                if not allowed:
+                    await _send_error(
+                        websocket,
+                        ERR_UNAUTHORIZED_GROUP_OP,
+                        f"Sender and receiver must both be members of group '{msg['group_id']}'.",
+                        config.max_frame_size,
+                    )
+                    continue
+
             if msg_type in FORWARDABLE_MESSAGE_TYPES:
                 try:
                     await forwarder.forward(authenticated_user_id, msg, raw_bytes)
                 except ProtocolError as exc:
                     await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    continue
+                if config.relay_view:
+                    print_relay_view(msg)
                 continue
 
             await _send_error(

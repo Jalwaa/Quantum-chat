@@ -15,9 +15,10 @@
 5. [Project Structure](#project-structure)
 6. [Setup Guide (Phase 0)](#setup-guide-phase-0)
 7. [Cryptographic Smoke Test](#cryptographic-smoke-test)
-8. [Specification](#specification)
-9. [Git Workflow & Branch Recommendations](#git-workflow--branch-recommendations)
-10. [References](#references)
+8. [Group Chat (Phase 5)](#group-chat-phase-5)
+9. [Specification](#specification)
+10. [Git Workflow & Branch Recommendations](#git-workflow--branch-recommendations)
+11. [References](#references)
 
 ---
 
@@ -121,6 +122,23 @@ Verify that `liboqs` and `liboqs-python` expose the standardized NIST FIPS 203/2
 ```bash
 python scripts/crypto_smoke_test.py
 ```
+
+## Group Chat (Phase 5)
+
+Group chat uses **pairwise fan-out**: each group message is encrypted separately over every member's own post-quantum session. Membership changes are signed by the group admin with ML-DSA-65 and verified by every member, so the relay cannot add anyone to a group. Details are in [docs/SPEC.md](docs/SPEC.md) Section 11.3.
+
+In the chat client:
+
+| Command | What it does |
+|---|---|
+| `/group create <group> <user> [user ...]` | Create a group with you as admin and open it |
+| `/group open <group>` | Make the group the active chat; typed lines go to all members |
+| `/group add <group> <user>` | Admin only: add a member |
+| `/group remove <group> <user>` | Admin only: remove a member (they can't read later messages) |
+| `/group members <group>` | Show members, admin and epoch |
+| `/group list` | List your groups |
+
+Group messages appear as `[group] sender: text`. Members must be online when the group is created or changed.
 
 ## Specification
 
