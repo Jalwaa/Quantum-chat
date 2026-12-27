@@ -277,6 +277,10 @@ def test_cli_group_commands(live_relay, tmp_path, sig, kem) -> None:
                 await cli["alice"].handle_line("hello group")
                 await wait_for_line("bob", "[proj] alice: hello group")
                 await wait_for_line("carol", "[proj] alice: hello group")
+                # The sender sees their own message in the same group-log format.
+                assert "[proj] you: hello group" in out["alice"]
+                # The admin's own create is announced once, not again via the relay echo.
+                assert sum("proj" in line and "reated" in line for line in out["alice"]) == 1
 
                 await cli["bob"].handle_line("/group open proj")
                 await cli["bob"].handle_line("hi from bob")

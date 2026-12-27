@@ -93,6 +93,23 @@ def test_unknown_member_and_duplicate_group_rejected(db, sig, keys) -> None:
         service.apply_op(db, _create(sig, keys, ["alice", "carol"]), authenticated_user_id="alice")
 
 
+def test_concurrent_create_of_same_group_is_a_rejected_op_not_a_crash(db, sig, keys) -> None:
+    """A competing GROUP_CREATE lands between the existence check and the insert."""
+
+    class RacingService(GroupService):
+        def _require_registered(self, session, user_ids):
+            super()._require_registered(session, user_ids)
+            with create_session_factory(session.get_bind())() as other:
+                other.add(Group(group_id="g1", admin_id="bob", epoch=0))
+                other.commit()
+
+    with pytest.raises(GroupError) as exc:
+        RacingService(sig).apply_op(db, _create(sig, keys, ["alice", "bob"]), authenticated_user_id="alice")
+    assert exc.value.code == ERR_INVALID_GROUP_OP
+    # The losing create was rolled back; the session is still usable.
+    assert db.query(Group).filter_by(group_id="g1").one().admin_id == "bob"
+
+
 def test_non_admin_member_cannot_change_someone_elses_group(db, sig, keys) -> None:
     service = GroupService(sig)
     service.apply_op(db, _create(sig, keys, ["alice", "bob", "mallory"]), authenticated_user_id="alice")

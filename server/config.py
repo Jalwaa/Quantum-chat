@@ -20,3 +20,6 @@ class ServerConfig:
     fetch_rate_limit_max: int = 30
     fetch_rate_limit_window_seconds: float = 60.0
     low_key_threshold: int = 5
+    # Demo aid: print every forwarded handshake/DATA frame exactly as the relay sees it
+    # (routing fields plus opaque ciphertext bytes). Off unless QUANTUMCHAT_RELAY_VIEW=1.
+    relay_view: bool = os.environ.get("QUANTUMCHAT_RELAY_VIEW") == "1"

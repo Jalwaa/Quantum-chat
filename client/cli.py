@@ -318,6 +318,9 @@ class QuantumChatCLI:
         except (ProtocolError, ClientError) as exc:
             self.output(f"[group error] {exc}")
             return
+        # Echo our own message in the same format members see, so every pane reads
+        # like one group log (the typed prompt line is erased in run()).
+        self.output(f"[{group_id}] you: {line}")
         if report.queued:
             self.output(f"[queued for {', '.join(report.queued)} while handshakes complete]")
         if report.failed:
@@ -368,6 +371,10 @@ class QuantumChatCLI:
                 event = await self.client.group_events.get()
                 if not event.local_is_member and self.active_group == event.group_id:
                     self.active_group = None
+                if event.op_type == "GROUP_CREATE" and event.admin_id == self.client.user_id:
+                    # /group create already printed its own confirmation; this is the
+                    # relay echo of our own op, so don't announce it a second time.
+                    continue
                 self.output(self._format_group_event(event))
         except asyncio.CancelledError:
             raise
@@ -415,10 +422,16 @@ class QuantumChatCLI:
                         prompt_label = f"{self.client.user_id}->{self.active_peer}> "
                     else:
                         prompt_label = f"{self.client.user_id}> "
+                    # In a group, erase the typed line: messages are echoed back as
+                    # "[group] you: ..." and commands are re-printed below.
+                    in_group = self.active_group is not None
+                    session.app.erase_when_done = in_group
                     try:
                         line = await session.prompt_async(prompt_label)
                     except (EOFError, KeyboardInterrupt):
                         break
+                    if in_group and line.strip().startswith("/"):
+                        self.output(f"{prompt_label}{line.strip()}")
                     if not await self.handle_line(line):
                         break
         finally:

@@ -12,6 +12,7 @@ from server.database import create_db_engine, create_session_factory, init_db
 from server.dependencies import get_db
 from server.forwarder import MessageForwarder
 from server.key_directory import SlidingWindowRateLimiter
+from server.relay_view import RELAY_VIEW_BANNER
 from server.services.auth_service import AuthService
 from server.services.group_service import GroupService
 from server.services.key_service import KeyService
@@ -25,6 +26,9 @@ def create_app(config: ServerConfig | None = None) -> FastAPI:
     engine = create_db_engine(cfg.database_url)
     init_db(engine)
     session_factory = create_session_factory(engine)
+
+    if cfg.relay_view:
+        print(RELAY_VIEW_BANNER, flush=True)
 
     app = FastAPI(title="QuantumChat Relay Server", version="0.1.0")
     app.state.config = cfg

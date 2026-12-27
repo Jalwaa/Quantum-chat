@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from crypto.signatures.mldsa import MLDSA65
@@ -57,6 +58,14 @@ class GroupService:
                 recipients = self._change(db, msg)
             db.commit()
             return recipients
+        except IntegrityError as exc:
+            # e.g. two concurrent GROUP_CREATEs for the same name: report it as a rejected
+            # op instead of letting a database error drop the sender's connection.
+            db.rollback()
+            raise GroupError(
+                f"Group '{msg['group_id']}' conflicts with existing group data.",
+                code=ERR_INVALID_GROUP_OP,
+            ) from exc
         except Exception:
             db.rollback()
             raise

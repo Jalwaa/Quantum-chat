@@ -21,6 +21,7 @@ from protocol.messages import build_auth_challenge, build_auth_ok, build_error, 
 from server.authentication import authenticate_client_sync
 from server.forwarder import FORWARDABLE_MESSAGE_TYPES
 from server.key_directory import fetch_bundle_sync, fetch_identity_sync, register_user_sync
+from server.relay_view import print_relay_view
 from server.services.group_service import apply_group_op_sync, is_group_route_allowed_sync
 
 logger = logging.getLogger(__name__)
@@ -301,6 +302,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await forwarder.forward(authenticated_user_id, msg, raw_bytes)
                 except ProtocolError as exc:
                     await _send_error(websocket, exc.code, str(exc), config.max_frame_size)
+                    continue
+                if config.relay_view:
+                    print_relay_view(msg)
                 continue
 
             await _send_error(
