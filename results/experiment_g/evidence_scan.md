@@ -62,19 +62,19 @@ No table has a column for private keys, plaintext or session keys.
 ```
 DATA session_id=<16 bytes> sender='bob' receiver='alice' group_id=None counter=1 nonce=<12 bytes> ciphertext_tag=<55 bytes>
   0000  a8 64 74 79 70 65 64 44 41 54 41 6a 73 65 73 73  .dtypedDATAjsess
-  0010  69 6f 6e 5f 69 64 50 f5 19 b7 47 92 9e 2e 5f 23  ion_idP...G..._#
-  0020  2f c9 bd 3c 77 75 ab 66 73 65 6e 64 65 72 63 62  /..<wu.fsendercb
+  0010  69 6f 6e 5f 69 64 50 32 2b 71 c1 65 9c a9 6c a6  ion_idP2+q.e..l.
+  0020  1f 70 d5 e7 7f b6 54 66 73 65 6e 64 65 72 63 62  .p....Tfsendercb
   0030  6f 62 68 72 65 63 65 69 76 65 72 65 61 6c 69 63  obhreceiverealic
   0040  65 68 67 72 6f 75 70 5f 69 64 f6 67 63 6f 75 6e  ehgroup_id.gcoun
-  0050  74 65 72 01 65 6e 6f 6e 63 65 4c bc de ea 26 55  ter.enonceL...&U
-  0060  7e 87 a5 e5 29 84 89 6e 63 69 70 68 65 72 74 65  ~...)..ncipherte
-  0070  78 74 5f 74 61 67 58 37 03 16 95 78 ba b7 92 79  xt_tagX7...x...y
-  0080  d1 5b a3 66 df 13 61 c0 e7 8a 4c 5b 1b b8 ff 0e  .[.f..a...L[....
-  0090  05 4e c8 ba 24 0f 56 10 41 aa 9d 11 7c 8a e6 ea  .N..$.V.A...|...
+  0050  74 65 72 01 65 6e 6f 6e 63 65 4c ad 93 3a 1b de  ter.enonceL..:..
+  0060  58 0e 05 56 25 43 af 6e 63 69 70 68 65 72 74 65  X..V%C.ncipherte
+  0070  78 74 5f 74 61 67 58 37 89 49 07 91 4f fc 3c be  xt_tagX7.I..O.<.
+  0080  d5 44 51 fa 12 e6 05 17 21 ba f7 f9 e7 12 af 38  .DQ.....!......8
+  0090  4c ef ee c5 54 fa f7 40 9b a8 6d b6 31 40 bf 53  L...T..@..m.1@.S
   ... (15 more bytes)
 ```
 
 Routing metadata (sender, receiver, group, counter, sizes) is visible by design; the
 message body is AES-256-GCM ciphertext. The full capture is in `capture_frames.txt`.
 
-Generated 2026-12-28 09:49 UTC by `python -m bench.security_evidence`.
+Generated 2026-12-28 17:59 UTC by `python -m bench.security_evidence`.

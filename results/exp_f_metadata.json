@@ -1,17 +1,17 @@
 {
-  "date_utc": "2026-12-28T09:43:18.046178+00:00",
-  "git_commit": "7d8d77a",
-  "os": "Windows-10-10.0.26200-SP0",
+  "date_utc": "2026-12-28T17:08:23.865576+00:00",
+  "git_commit": "641ff46-dirty",
+  "os": "Windows-11-10.0.22631-SP0",
   "architecture": "AMD64",
-  "cpu_model": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "cpu_model": "Intel64 Family 6 Model 186 Stepping 3, GenuineIntel",
   "physical_cores": 10,
   "logical_processors": 12,
   "cpu_max_freq_mhz": 1300.0,
-  "ram_bytes": 16832090112,
-  "ram_gb": 15.68,
-  "python_version": "3.11.9",
+  "ram_bytes": 8212680704,
+  "ram_gb": 7.65,
+  "python_version": "3.14.3",
   "liboqs_version": "0.17.0",
   "liboqs_python_version": "0.17.0",
   "cryptography_version": "51.0.1",
-  "openssl_version": "OpenSSL 3.0.13 30 Jan 2024"
+  "openssl_version": "OpenSSL 3.0.18 30 Sep 2025"
 }
