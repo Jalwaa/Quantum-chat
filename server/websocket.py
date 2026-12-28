@@ -183,7 +183,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 break
 
             if msg_type == "FETCH_BUNDLE":
-                if not rate_limiter.allow(authenticated_user_id):
+                if not config.disable_fetch_rate_limit and not rate_limiter.allow(authenticated_user_id):
                     await _send_error(
                         websocket,
                         ERR_RATE_LIMITED,
@@ -222,7 +222,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 continue
 
             if msg_type == "FETCH_IDENTITY":
-                if not rate_limiter.allow(authenticated_user_id):
+                if not config.disable_fetch_rate_limit and not rate_limiter.allow(authenticated_user_id):
                     await _send_error(
                         websocket,
                         ERR_RATE_LIMITED,

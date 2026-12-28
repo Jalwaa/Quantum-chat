@@ -20,8 +20,9 @@ class ServerConfig:
     fetch_rate_limit_max: int = 30
     fetch_rate_limit_window_seconds: float = 60.0
     low_key_threshold: int = 5
-    # Benchmark-only toggle: off by default so production relay accepts ML-KEM + ML-DSA-65 only.
-    allow_benchmark_algorithms: bool = False
+    # Benchmark-only toggles: off by default so production relay enforces ML-KEM + ML-DSA-65 and rate limits.
+    allow_benchmark_algorithms: bool = os.environ.get("QUANTUMCHAT_BENCH_ALGORITHMS") == "1"
+    disable_fetch_rate_limit: bool = os.environ.get("QUANTUMCHAT_BENCH_DISABLE_RATE_LIMIT") == "1"
     # Demo aid: print every forwarded handshake/DATA frame exactly as the relay sees it
     # (routing fields plus opaque ciphertext bytes). Off unless QUANTUMCHAT_RELAY_VIEW=1.
     relay_view: bool = os.environ.get("QUANTUMCHAT_RELAY_VIEW") == "1"
