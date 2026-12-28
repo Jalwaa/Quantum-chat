@@ -75,6 +75,36 @@ class RelayClient:
         self._closing: bool = False
         self._closed: bool = False
 
+        # Wire-byte instrumentation (counts CBOR frame sizes only; never stores secrets/plaintext).
+        self.bytes_sent: int = 0
+        self.bytes_received: int = 0
+        self.bytes_sent_by_type: dict[str, int] = {}
+        self.bytes_received_by_type: dict[str, int] = {}
+
+    def reset_wire_counters(self) -> None:
+        """Reset transport byte counters (used between benchmark runs)."""
+        self.bytes_sent = 0
+        self.bytes_received = 0
+        self.bytes_sent_by_type.clear()
+        self.bytes_received_by_type.clear()
+
+    def wire_snapshot(self) -> dict[str, Any]:
+        """Return a snapshot of total and per-message-type CBOR wire bytes."""
+        return {
+            "bytes_sent": self.bytes_sent,
+            "bytes_received": self.bytes_received,
+            "bytes_sent_by_type": dict(self.bytes_sent_by_type),
+            "bytes_received_by_type": dict(self.bytes_received_by_type),
+        }
+
+    def _record_sent_bytes(self, msg_type: str, size: int) -> None:
+        self.bytes_sent += size
+        self.bytes_sent_by_type[msg_type] = self.bytes_sent_by_type.get(msg_type, 0) + size
+
+    def _record_received_bytes(self, msg_type: str, size: int) -> None:
+        self.bytes_received += size
+        self.bytes_received_by_type[msg_type] = self.bytes_received_by_type.get(msg_type, 0) + size
+
     async def __aenter__(self) -> RelayClient:
         return self
 
@@ -100,7 +130,10 @@ class RelayClient:
                 "Expected binary CBOR frame from server.",
                 code=ERR_MALFORMED_FRAME,
             )
-        return decode_frame(bytes(raw), max_frame_size=self.config.max_frame_size)
+        raw_bytes = bytes(raw)
+        msg = decode_frame(raw_bytes, max_frame_size=self.config.max_frame_size)
+        self._record_received_bytes(msg["type"], len(raw_bytes))
+        return msg
 
     async def _send_protocol_frame(self, msg: dict[str, Any], timeout: float) -> None:
         if self._ws is None:
@@ -112,6 +145,7 @@ class RelayClient:
             raise ClientError("Timed out sending frame to server.", code=ERR_SESSION_CLOSED) from exc
         except ConnectionClosed as exc:
             raise ClientError("Connection closed while sending frame.", code=ERR_SESSION_CLOSED) from exc
+        self._record_sent_bytes(msg["type"], len(frame))
 
     async def connect_and_auth(
         self,
@@ -208,7 +242,9 @@ class RelayClient:
                         "Received non-binary frame from server.",
                         code=ERR_MALFORMED_FRAME,
                     )
-                msg = decode_frame(bytes(raw), max_frame_size=self.config.max_frame_size)
+                raw_bytes = bytes(raw)
+                msg = decode_frame(raw_bytes, max_frame_size=self.config.max_frame_size)
+                self._record_received_bytes(msg["type"], len(raw_bytes))
                 logger.debug("Received frame type=%s", msg.get("type"))
                 await self.recv_queue.put(msg)
         except asyncio.CancelledError:
