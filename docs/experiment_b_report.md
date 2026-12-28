@@ -17,11 +17,11 @@ Measured byte sizes of keys, ciphertexts, shared secrets, and signatures across 
 | `ML-KEM-1024` | ciphertext | 1568 | ciphertext_size | liboqs 0.17.0 (FIPS 203) |
 | `ML-KEM-1024` | shared_secret | 32 | standardized_parameter_size | liboqs 0.17.0 (FIPS 203) |
 | `RSA-2048` | public_key | 294 | serialized_key_size | DER SubjectPublicKeyInfo |
-| `RSA-2048` | private_key | 1217 | serialized_key_size | DER PKCS8 (NoEncryption) |
+| `RSA-2048` | private_key | 1216 | serialized_key_size | DER PKCS8 (NoEncryption) |
 | `RSA-2048` | ciphertext | 256 | ciphertext_size | RSA-OAEP (SHA-256) |
 | `RSA-2048` | shared_secret | 32 | raw_key_size | 32-byte random secret |
 | `RSA-3072` | public_key | 422 | serialized_key_size | DER SubjectPublicKeyInfo |
-| `RSA-3072` | private_key | 1793 | serialized_key_size | DER PKCS8 (NoEncryption) |
+| `RSA-3072` | private_key | 1794 | serialized_key_size | DER PKCS8 (NoEncryption) |
 | `RSA-3072` | ciphertext | 384 | ciphertext_size | RSA-OAEP (SHA-256) |
 | `RSA-3072` | shared_secret | 32 | raw_key_size | 32-byte random secret |
 | `X25519` | public_key | 32 | raw_key_size | Raw 32B point |
