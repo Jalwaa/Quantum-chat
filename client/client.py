@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from client.transport import ClientConfig, ClientError, RelayClient
+from crypto.base import KEM
 from crypto.kem.mlkem import MLKEMProvider
+from crypto.signatures.base import Signature
 from crypto.signatures.mldsa import MLDSA65
 from protocol.errors import (
     ERR_INVALID_SIGNATURE,
@@ -119,8 +121,8 @@ class QuantumChatClient:
         config: ClientConfig,
         keystore: ClientKeyStore,
         *,
-        kem: MLKEMProvider | None = None,
-        sig: MLDSA65 | None = None,
+        kem: KEM | None = None,
+        sig: Signature | None = None,
         handshake_timeout: float = DEFAULT_HANDSHAKE_TIMEOUT,
         initial_prekeys: int = DEFAULT_INITIAL_PREKEYS,
         rekey_message_threshold: int = DEFAULT_REKEY_MESSAGE_THRESHOLD,
