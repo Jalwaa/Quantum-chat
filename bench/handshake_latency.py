@@ -74,6 +74,13 @@ RAW_C_FIELDNAMES: tuple[str, ...] = (
     "bob_total_wire_bytes",
 )
 
+# Prekeys are generated synchronously on the event loop that also serves both clients'
+# WebSockets. RSA-3072 keygen is ~120-200 ms per key, so generating ~200 keys without
+# yielding blocks the loop for 25-40 s, past the relay's 20 s keepalive, and the relay drops
+# the idle client. Small batches with a yield after each keep every pause to a few seconds.
+# Uploads finish before timing starts, so measurements are unaffected.
+PREKEY_UPLOAD_BATCH = 20
+
 HANDSHAKE_FRAME_TYPES: tuple[str, ...] = (
     "FETCH_BUNDLE",
     "BUNDLE",
@@ -247,17 +254,20 @@ async def _benchmark_suite(
             ) as bob,
         ):
             initial_alice = 1
-            initial_bob = min(total_prekeys, 100)
+            initial_bob = min(total_prekeys, PREKEY_UPLOAD_BATCH)
             await alice.connect(register=True, prekey_count=initial_alice)
             await bob.connect(register=True, prekey_count=initial_bob)
 
-            # Upload any remaining prekeys in <=100-key batches before timing starts
+            # Upload any remaining prekeys in small batches before timing starts
             # (respecting MAX_PREKEYS_PER_REGISTER = 200 and 1 MiB frame cap).
             remaining_bob = total_prekeys - initial_bob
             while remaining_bob > 0:
-                chunk = min(remaining_bob, 100)
+                chunk = min(remaining_bob, PREKEY_UPLOAD_BATCH)
                 await bob.replenish_prekeys(chunk)
                 remaining_bob -= chunk
+                # Yield so both clients answer keepalive pings and the upload flushes;
+                # without this the batches run back to back and the loop never yields.
+                await asyncio.sleep(0.2)
 
             total_iters = warmup + runs
             for idx in range(total_iters):

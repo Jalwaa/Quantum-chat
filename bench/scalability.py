@@ -74,8 +74,10 @@ def check_system_limits(target_users: int) -> dict[str, Any]:
         nofile_soft = "Windows IOCP (no 512-FD select cap)"
         nofile_hard = "Windows IOCP"
 
-    # Estimate ~2.5 MB per live simulated client + server connection overhead safely.
-    estimated_needed_gb = round((target_users * 2.5) / 1024.0, 2)
+    # Experiment F measured a combined server + client peak RSS of ~0.65 GB at 1,000
+    # concurrent users (~0.65 MB per user). 1.0 MB per user keeps a ~50% safety margin
+    # without refusing runs on 8 GB laptops that have enough headroom.
+    estimated_needed_gb = round((target_users * 1.0) / 1024.0, 2)
     ram_ok = avail_gb >= max(1.0, estimated_needed_gb)
     fd_ok = True if isinstance(nofile_soft, str) else (nofile_soft >= target_users * 3)
 
