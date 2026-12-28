@@ -8,6 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from crypto.base import CryptoError
+from crypto.signatures.base import Signature
+from crypto.signatures.ed25519 import Ed25519
 from crypto.signatures.mldsa import MLDSA65
 from protocol.errors import ERR_AUTH_FAILED, ProtocolError
 from server.config import AUTH_DOMAIN_SEPARATOR
@@ -26,11 +28,19 @@ class AuthenticationError(ProtocolError):
 class AuthService:
     """Handles challenge generation and ML-DSA-65 signature verification."""
 
-    def __init__(self, sig_provider: MLDSA65 | None = None, nonce_bytes: int = 32) -> None:
+    def __init__(
+        self,
+        sig_provider: Signature | None = None,
+        nonce_bytes: int = 32,
+        *,
+        allow_benchmark_algorithms: bool = False,
+    ) -> None:
         if nonce_bytes < 16:
             raise ValueError("nonce_bytes must be at least 16.")
         self._sig = sig_provider or MLDSA65()
         self._nonce_bytes = nonce_bytes
+        self._allow_benchmark_algorithms = allow_benchmark_algorithms
+        self._ed25519 = Ed25519() if allow_benchmark_algorithms else None
 
     def generate_challenge(self) -> bytes:
         """Generate a fresh cryptographically secure random nonce."""
@@ -59,8 +69,15 @@ class AuthService:
             raise AuthenticationError("Authentication failed.")
 
         payload = self.build_auth_payload(nonce)
+        verifier: Signature = self._sig
+        if (
+            self._ed25519 is not None
+            and len(user.dsa_pk) == self._ed25519.public_key_length
+        ):
+            verifier = self._ed25519
+
         try:
-            valid = self._sig.verify(user.dsa_pk, payload, signature)
+            valid = verifier.verify(user.dsa_pk, payload, signature)
         except CryptoError as exc:
             logger.warning("Authentication verification error for user_id=%r", user_id)
             raise AuthenticationError("Authentication failed.") from exc

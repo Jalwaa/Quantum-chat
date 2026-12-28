@@ -15,6 +15,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from crypto.signatures.base import Signature
+from crypto.signatures.ed25519 import Ed25519
 from crypto.signatures.mldsa import MLDSA65
 from protocol.errors import ERR_UNAUTHORIZED_GROUP_OP
 from protocol.group import (
@@ -30,8 +32,14 @@ from server.models import Group, GroupMember, User
 class GroupService:
     """Applies verified membership operations and answers routing questions."""
 
-    def __init__(self, sig_provider: MLDSA65 | None = None) -> None:
+    def __init__(
+        self,
+        sig_provider: Signature | None = None,
+        *,
+        allow_benchmark_algorithms: bool = False,
+    ) -> None:
         self._sig = sig_provider or MLDSA65()
+        self._ed25519 = Ed25519() if allow_benchmark_algorithms else None
 
     def apply_op(self, db: Session, msg: dict[str, Any], *, authenticated_user_id: str) -> list[str]:
         """Validate and persist a GROUP_CREATE/ADD/REMOVE message.
@@ -49,7 +57,13 @@ class GroupService:
         admin = db.scalar(select(User).where(User.user_id == msg["admin_id"]))
         if admin is None:
             raise GroupError(f"Unknown admin '{msg['admin_id']}'.")
-        verify_group_op(msg, bytes(admin.dsa_pk), self._sig)
+        verifier: Signature = self._sig
+        if (
+            self._ed25519 is not None
+            and len(admin.dsa_pk) == self._ed25519.public_key_length
+        ):
+            verifier = self._ed25519
+        verify_group_op(msg, bytes(admin.dsa_pk), verifier)
 
         try:
             if msg["type"] == "GROUP_CREATE":

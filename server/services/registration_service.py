@@ -5,12 +5,18 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from crypto.base import CryptoError
+from crypto.base import CryptoError, KEM
+from crypto.kem.ecdh_kem import ECDHKEM, SUPPORTED_ECDH_ALGORITHMS
 from crypto.kem.mlkem import MLKEMProvider, SUPPORTED_MLKEM_ALGORITHMS
+from crypto.kem.rsa_kem import RSAKEM, SUPPORTED_RSA_ALGORITHMS
+from crypto.signatures.base import Signature
+from crypto.signatures.ed25519 import Ed25519
 from crypto.signatures.mldsa import MLDSA65
 from protocol.errors import (
     ERR_INVALID_SIGNATURE,
@@ -28,24 +34,73 @@ class RegistrationError(ProtocolError):
 
 
 class RegistrationService:
-    """Validates ML-DSA-65 identity keys, prekey signatures, and persists them atomically."""
+    """Validates identity keys, prekey signatures, and persists them atomically."""
 
-    def __init__(self, sig_provider: MLDSA65 | None = None) -> None:
+    def __init__(
+        self,
+        sig_provider: Signature | None = None,
+        *,
+        allow_benchmark_algorithms: bool = False,
+    ) -> None:
         self._sig = sig_provider or MLDSA65()
-        self._kem_providers: dict[str, MLKEMProvider] = {
+        self._allow_benchmark_algorithms = allow_benchmark_algorithms
+        self._ed25519 = Ed25519() if allow_benchmark_algorithms else None
+        self._kem_providers: dict[str, KEM] = {
             name: MLKEMProvider(name) for name in SUPPORTED_MLKEM_ALGORITHMS
         }
+        if allow_benchmark_algorithms:
+            for name in SUPPORTED_RSA_ALGORITHMS:
+                self._kem_providers[name] = RSAKEM(name)
+            for name in SUPPORTED_ECDH_ALGORITHMS:
+                self._kem_providers[name] = ECDHKEM(name)
 
-    def _validate_dsa_pk(self, dsa_pk: bytes) -> bytes:
+    def _select_verifier(self, dsa_pk: bytes) -> Signature:
+        if (
+            self._ed25519 is not None
+            and len(dsa_pk) == self._ed25519.public_key_length
+        ):
+            return self._ed25519
+        return self._sig
+
+    def _validate_dsa_pk(self, dsa_pk: bytes) -> tuple[bytes, Signature]:
+        verifier = self._select_verifier(dsa_pk)
         try:
-            return self._sig.export_public_key(dsa_pk)
+            return verifier.export_public_key(dsa_pk), verifier
         except CryptoError as exc:
             raise RegistrationError(
-                "Malformed ML-DSA-65 public key.",
+                f"Malformed {verifier.name} public key.",
                 code=ERR_MALFORMED_FRAME,
             ) from exc
 
-    def _validate_prekeys(self, dsa_pk: bytes, prekeys: list[dict[str, Any]]) -> None:
+    def _validate_prekey_public_key(self, provider: KEM, kem_pk: bytes) -> None:
+        if isinstance(provider, RSAKEM):
+            try:
+                loaded = serialization.load_der_public_key(bytes(kem_pk))
+            except Exception as exc:
+                raise RegistrationError(
+                    f"Malformed {provider.name} DER public key.",
+                    code=ERR_MALFORMED_FRAME,
+                ) from exc
+            if not isinstance(loaded, rsa.RSAPublicKey) or loaded.key_size != provider.key_size:
+                raise RegistrationError(
+                    f"Malformed {provider.name} public key ({provider.key_size} bits expected).",
+                    code=ERR_MALFORMED_FRAME,
+                )
+            return
+
+        expected_len = getattr(provider, "public_key_length")
+        if len(kem_pk) != expected_len:
+            raise RegistrationError(
+                f"Malformed {provider.name} public key length: expected {expected_len}, got {len(kem_pk)}.",
+                code=ERR_MALFORMED_FRAME,
+            )
+
+    def _validate_prekeys(
+        self,
+        dsa_pk: bytes,
+        verifier: Signature,
+        prekeys: list[dict[str, Any]],
+    ) -> None:
         if not prekeys:
             raise RegistrationError(
                 "At least one signed KEM prekey bundle is required.",
@@ -71,14 +126,10 @@ class RegistrationService:
                 )
 
             kem_pk = entry["kem_pk"]
-            if len(kem_pk) != provider.public_key_length:
-                raise RegistrationError(
-                    f"Malformed {kem_name} public key length: expected {provider.public_key_length}, got {len(kem_pk)}.",
-                    code=ERR_MALFORMED_FRAME,
-                )
+            self._validate_prekey_public_key(provider, kem_pk)
 
             try:
-                sig_valid = self._sig.verify(dsa_pk, kem_pk, entry["signature"])
+                sig_valid = verifier.verify(dsa_pk, kem_pk, entry["signature"])
             except CryptoError as exc:
                 raise RegistrationError(
                     f"Signature verification error for key_id '{key_id}'.",
@@ -87,7 +138,7 @@ class RegistrationService:
 
             if not sig_valid:
                 raise RegistrationError(
-                    f"Invalid ML-DSA-65 signature on prekey '{key_id}'.",
+                    f"Invalid {verifier.name} signature on prekey '{key_id}'.",
                     code=ERR_INVALID_SIGNATURE,
                 )
 
@@ -105,7 +156,7 @@ class RegistrationService:
         """
         user_id: str = msg["user_id"]
         display_name: str = msg["display_name"]
-        dsa_pk: bytes = self._validate_dsa_pk(msg["dsa_pk"])
+        dsa_pk, verifier = self._validate_dsa_pk(msg["dsa_pk"])
         prekeys: list[dict[str, Any]] = msg["prekeys"]
 
         if authenticated_user_id is not None and authenticated_user_id != user_id:
@@ -114,7 +165,7 @@ class RegistrationService:
                 code=ERR_SENDER_MISMATCH,
             )
 
-        self._validate_prekeys(dsa_pk, prekeys)
+        self._validate_prekeys(dsa_pk, verifier, prekeys)
 
         try:
             existing_user = db.scalar(select(User).where(User.user_id == user_id))

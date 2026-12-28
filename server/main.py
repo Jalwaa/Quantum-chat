@@ -36,10 +36,17 @@ def create_app(config: ServerConfig | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.connection_manager = ConnectionManager()
     app.state.forwarder = MessageForwarder(app.state.connection_manager)
-    app.state.auth_service = AuthService(nonce_bytes=cfg.auth_nonce_bytes)
-    app.state.registration_service = RegistrationService()
+    app.state.auth_service = AuthService(
+        nonce_bytes=cfg.auth_nonce_bytes,
+        allow_benchmark_algorithms=cfg.allow_benchmark_algorithms,
+    )
+    app.state.registration_service = RegistrationService(
+        allow_benchmark_algorithms=cfg.allow_benchmark_algorithms,
+    )
     app.state.key_service = KeyService()
-    app.state.group_service = GroupService()
+    app.state.group_service = GroupService(
+        allow_benchmark_algorithms=cfg.allow_benchmark_algorithms,
+    )
     app.state.fetch_rate_limiter = SlidingWindowRateLimiter(
         max_requests=cfg.fetch_rate_limit_max,
         window_seconds=cfg.fetch_rate_limit_window_seconds,
