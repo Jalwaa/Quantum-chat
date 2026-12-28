@@ -24,10 +24,10 @@
 
 Environment:
 
-- date (UTC): 2026-12-28 09:49
-- git commit: 7d8d77a
-- platform: Windows-10-10.0.26200-SP0
-- python: 3.11.9
+- date (UTC): 2026-12-28 17:59
+- git commit: 36a491f
+- platform: Windows-11-10.0.22631-SP0
+- python: 3.14.3
 - liboqs-python: 0.17.0
 - cryptography: 51.0.1
 
